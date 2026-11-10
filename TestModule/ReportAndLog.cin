@@ -1,0 +1,125 @@
+/*@!Encoding:936*/
+
+variables
+{
+  char TimeString[100];
+  char LoggingBLockName[50] = "Logging";
+  char logFile[500];
+  char gCurrentCaseId[500];
+}
+
+// 函数作用：记录当前用例标题，作为BLF文件名使用。
+// 关键结果：标题中的Windows非法文件名字符统一替换为下划线，其余文字保持与测试树标题一致。
+void SetCurrentCaseId(char caseTitle[])
+{
+  long index;
+
+  strncpy(gCurrentCaseId, caseTitle, elcount(gCurrentCaseId) - 1);
+  gCurrentCaseId[elcount(gCurrentCaseId) - 1] = 0;
+
+  for (index = 0; gCurrentCaseId[index] != 0; index++)
+  {
+    if ((gCurrentCaseId[index] == '\\') || (gCurrentCaseId[index] == '/') ||
+        (gCurrentCaseId[index] == ':') || (gCurrentCaseId[index] == '*') ||
+        (gCurrentCaseId[index] == '?') || (gCurrentCaseId[index] == '"') ||
+        (gCurrentCaseId[index] == '<') || (gCurrentCaseId[index] == '>') ||
+        (gCurrentCaseId[index] == '|'))
+    {
+      gCurrentCaseId[index] = '_';
+    }
+  }
+}
+
+// 函数作用：按当前测试用例标题创建独立BLF文件，并把该BLF挂接到HTML报告。
+// 执行时机：每条用例开始时调用，先停止上一条日志，再开始本条用例的CAN报文记录。
+// 关键结果：日志路径与HTML中的Log外链保持一致，便于根据用例编号回看原始报文。
+void loggingStart()
+{
+  char reflogfilename[200];
+
+// 每条用例开始前先关闭上一条日志，避免不同用例的CAN报文写入同一个BLF。
+  stopLogging(LoggingBLockName);
+  snprintf(logFile, elCount(logFile),
+           "Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\%s.blf",
+           TimeString,
+           gCurrentCaseId);
+// 标题中的Windows非法文件名字符已在SetCurrentCaseId中替换，保证日志路径可创建。
+  setLogFileName(LoggingBLockName, logFile);
+  startLogging(LoggingBLockName);
+
+  snprintf(reflogfilename,
+           elCount(reflogfilename),
+           ".\\LogFiles\\%s.blf",
+           gCurrentCaseId);
+// 外链只负责把HTML报告跳转到同一用例的BLF，不参与测试结果判定。
+  testReportAddExternalRef("url", "Log", reflogfilename);
+}
+
+// 函数作用：等待最后一批CAN报文落盘后停止当前BLF记录。
+// 关键结果：停止动作只影响日志记录，不参与功能信号的PASS/FAIL判定。
+void loggingStop()
+{
+// 停止前等待最后一批CAN报文落盘，确保判定后快照和环境恢复动作尽量写入BLF。
+  testWaitForTimeout(1000);
+  stopLogging(LoggingBLockName);
+}
+
+// 函数作用：启动当前用例的独立日志，文件名取自SetCurrentCaseId记录的用例标题。
+// 关键结果：后续回灌、信号判定和环境恢复动作都会写入当前用例BLF。
+void StartToLogging()
+{
+  loggingStart();
+  testWaitForTimeout(1000);
+}
+
+// 函数作用：执行用例结束时的统一日志收尾入口。
+// 关键结果：保证当前用例的最后判定、信号快照和清理报文有机会写入BLF。
+void StopToLogging()
+{
+  testWaitForTimeout(1000);
+  loggingStop();
+}
+
+// 函数作用：初始化整次测量的时间目录、HTML报告路径和日志目录。
+// 执行时机：测试会话开始时调用；同一次测量内重复调用不会重新生成时间目录。
+// 关键结果：HTML报告和每条用例BLF位于同一时间目录下，便于集中查看测试证据。
+void InitReportAndLog(char reportTitle[])
+{
+  char reportFileName[500];
+  char reportFolderProbeFile[500];
+  long tm[9];
+
+  // 同一次测量只使用一个时间目录，避免不同用例的报告和BLF分散。
+  if (TimeString[0] != 0)
+  {
+    testModuleTitle(reportTitle);
+    return;
+  }
+
+  getLocalTime(tm);
+  snprintf(TimeString,
+           elCount(TimeString),
+           "%d_%02d_%02d_%02d_%02d_%02d",
+           tm[5] + 1900,
+           tm[4] + 1,
+           tm[3],
+           tm[2],
+           tm[1],
+           tm[0]);
+
+  // 先设置一个日志路径，促使CANoe创建本次测量的时间目录和LogFiles目录。
+  snprintf(reportFolderProbeFile,
+           elCount(reportFolderProbeFile),
+           "Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\_report_folder_probe.blf",
+           TimeString);
+  setLogFileName(LoggingBLockName, reportFolderProbeFile);
+
+  // HTML报告的格式和扩展名由CANoe测试环境TSE控制，这里只设置输出路径和标题。
+  snprintf(reportFileName,
+           elCount(reportFileName),
+           "Code\\FuncTest\\ReportAndLog\\%s\\%s",
+           TimeString,
+           reportTitle);
+  TestReportFileName(reportFileName);
+  testModuleTitle(reportTitle);
+}

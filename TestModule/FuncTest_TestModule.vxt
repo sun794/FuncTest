@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<testmodule title="功能测试用例模板" version="1.0">
+  <testgroup title="功能测试">
+    <testgroup title="0.会话管理">
+      <capltestcase name="FuncTest_Session_Start" title="功能测试会话初始化（FUNC_SESSION_START）"/>
+    </testgroup>
+
+    <testgroup title="1.系统自检">
+      <capltestcase name="BSD_01010001" title="系统自检合格（BSD_01010001）"/>
+      <!--capltestcase name="BSD_01010002" title="系统自检失败（BSD_01010002，待自动化）"/-->
+      <capltestcase name="BSD_01010005" title="拖车模式激活（BSD_01010005）"/>
+      <capltestcase name="BSD_01010006" title="拖车模式关闭（BSD_01010006）"/>
+      <!--capltestcase name="BSD_01010007" title="车辆处于转毂模式（BSD_01010007，待自动化）"/-->
+      <!--capltestcase name="BSD_01010008" title="车辆退出转毂模式（BSD_01010008，待自动化）"/-->
+    </testgroup>
+
+    <testgroup title="2.系统功能开关">
+      <capltestcase name="BSD_01020001" title="系统功能开关默认状态（BSD/LCA/RCTA、DOW、RCW、RCTB，BSD_01020001）"/>
+      <capltestcase name="BSD_01020002" title="盲区监测、变道辅助和后方横向来车预警开关（BSD/LCA/RCTA，BSD_01020002）"/>
+      <capltestcase name="BSD_01020003" title="开门预警报警开关（DOW，BSD_01020003）"/>
+      <capltestcase name="BSD_01020004" title="后向碰撞预警报警开关（RCW，BSD_01020004）"/>
+      <capltestcase name="BSD_01020005" title="后方横向来车制动开关（RCTB，BSD_01020005）"/>
+      <!--capltestcase name="BSD_01020006" title="紧急车道保持报警开关（ELK，BSD_01020006，待自动化）"/-->
+    </testgroup>
+
+    <testgroup title="3.系统激活条件">
+      <testgroup title="整车设防-->解防，DOW开关开启，DOW报警/不报警场景（BSD_01030001）">
+        <capltestcase name="BSD_01030001_01" title="IGN OFF，无开门信号，DOW不报警（BSD_01030001_01）"/>
+        <capltestcase name="BSD_01030001_02_Ajar" title="IGN OFF，主驾门Ajar(1)，DOW二级报警（BSD_01030001_02_Ajar）"/>
+        <capltestcase name="BSD_01030001_02" title="IGN OFF，主驾门Full Open(2)，DOW二级报警（BSD_01030001_02）"/>
+        <capltestcase name="BSD_01030001_03" title="IGN ACC，主驾门Ajar(1)，DOW二级报警（BSD_01030001_03）"/>
+        <capltestcase name="BSD_01030001_03_FullOpen" title="IGN ACC，主驾门Full Open(2)，DOW二级报警（BSD_01030001_03_FullOpen）"/>
+        <capltestcase name="BSD_01030001_04_Ajar" title="IGN ON，非R档且车速为0，主驾门Ajar(1)，DOW二级报警（BSD_01030001_04_Ajar）"/>
+        <capltestcase name="BSD_01030001_04" title="IGN ON，非R档且车速为0，主驾门Full Open(2)，DOW二级报警（BSD_01030001_04）"/>
+        <capltestcase name="BSD_01030001_05" title="IGN ON，非R档且车速大于0，DOW不报警（BSD_01030001_05）"/>
+        <capltestcase name="BSD_01030001_06_Ajar" title="IGN ON，R档且车速为0，主驾门Ajar(1)，DOW二级报警（BSD_01030001_06_Ajar）"/>
+        <capltestcase name="BSD_01030001_06" title="IGN ON，R档、主驾门Full Open(2)且车速为0，DOW二级报警（BSD_01030001_06）"/>
+        <capltestcase name="BSD_01030001_07" title="IGN ON，R档，DOW不报警（BSD_01030001_07）"/>
+      </testgroup>
+      <testgroup title="整车设防-->解防，DOW开关关闭，DOW全场景不报警（BSD_01030002）">
+        <capltestcase name="BSD_01030002_01" title="IGN OFF，无开门信号，DOW不报警（BSD_01030002_01）"/>
+        <capltestcase name="BSD_01030002_02" title="IGN OFF，有开门信号，DOW不报警（BSD_01030002_02）"/>
+        <capltestcase name="BSD_01030002_03" title="IGN ACC，DOW不报警（BSD_01030002_03）"/>
+        <capltestcase name="BSD_01030002_04" title="IGN ON，非R档且车速为0，DOW不报警（BSD_01030002_04）"/>
+        <capltestcase name="BSD_01030002_05" title="IGN ON，非R档且车速大于0，DOW不报警（BSD_01030002_05）"/>
+        <capltestcase name="BSD_01030002_06" title="IGN ON，R档、有车门开启且车速为0，DOW不报警（BSD_01030002_06）"/>
+        <capltestcase name="BSD_01030002_07" title="IGN ON，R档，DOW不报警（BSD_01030002_07）"/>
+      </testgroup>
+      <testgroup title="IGN ON/ACC-->IGN OFF，不设防，DOW开关开启，DOW报警（BSD_01030003）">
+        <capltestcase name="BSD_01030003_01" title="IGN OFF，DOW报警（BSD_01030003_01）"/>
+      </testgroup>
+      <testgroup title="IGN ON/ACC-->IGN OFF，不设防，DOW开关关闭，DOW不报警（BSD_01030004）">
+        <capltestcase name="BSD_01030004_01" title="IGN OFF，DOW不报警（BSD_01030004_01）"/>
+      </testgroup>
+      <testgroup title="IGN ON/ACC-->IGN OFF，设防，DOW开关开启，DOW不报警（BSD_01030005）">
+        <capltestcase name="BSD_01030005_01" title="IGN OFF，车辆设防，DOW不报警（BSD_01030005_01）"/>
+      </testgroup>
+      <capltestcase name="BSD_01030006" title="倒挡且车门开启，DOW二级报警（BSD_01030006）"/>
+      <testgroup title="车辆R档、无车门开启，DOW不报警，RCTA报警/不报警场景（BSD_01030007）">
+        <capltestcase name="BSD_01030007_01" title="所有车门未开启，DOW不报警，RCTA功能激活（无目标不报警）（BSD_01030007_01）"/>
+        <capltestcase name="BSD_01030007_02" title="有目标，DOW不报警，RCTA报警（BSD_01030007_02）"/>
+        <capltestcase name="BSD_01030007_02_T" title="拖车模式，有目标时RCTA不报警（开关保持ON）"/>
+      </testgroup>
+      <capltestcase name="BSD_01030008" title="IGN-ACC，DOW待机，BSD/LCA、RCW、RCTA/RCTB不激活（BSD_01030008）"/>
+      <capltestcase name="BSD_01030009" title="点火开启，BSD 系统功能自检（BSD_01030009）"/>
+      <capltestcase name="BSD_01030010" title="点火开启，系统功能开关开启与关闭（BSD/LCA/RCTA，BSD_01030010）"/>
+      <testgroup title="IGN-ON&amp;R档，RCTA报警/不报警场景（BSD_01030011）">
+        <capltestcase name="BSD_01030011_01" title="挂入R档，车速&lt;15km/h，RCTA报警（DOW不报警）（BSD_01030011_01）"/>
+        <capltestcase name="BSD_01030011_01_T" title="拖车模式，原RCTA报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030011_02" title="挂入R档，车速&lt;15km/h，有车门开启，RCTA不报警（BSD_01030011_02）"/>
+        <capltestcase name="BSD_01030011_03" title="挂入R档，车速=15km/h，RCTA不报警（BSD_01030011_03）"/>
+        <capltestcase name="BSD_01030011_04" title="开启拖车模式，RCTA不报警（BSD_01030011_04）"/>
+        <capltestcase name="BSD_01030011_05" title="退出R档，RCTA不报警（BSD_01030011_05）"/>
+      </testgroup>
+      <testgroup title="IGN-ON&amp;R档，RCTB报警/不报警场景（BSD_01030012）">
+        <capltestcase name="BSD_01030012_01" title="挂入R档，0&lt;车速&lt;15km/h，左右RCTB同时报警（BSD_01030012_01）"/>
+        <capltestcase name="BSD_01030012_01_T" title="拖车模式，原RCTB报警工况Warn和Req均为0（开关保持ON）"/>
+        <capltestcase name="BSD_01030012_02" title="挂入R档，车速&gt;=15km/h，RCTB不报警（BSD_01030012_02）"/>
+        <capltestcase name="BSD_01030012_03" title="挂入R档，0&lt;车速&lt;15km/h，有车门开启，RCTB不报警（BSD_01030012_03）"/>
+        <capltestcase name="BSD_01030012_04" title="挂入R档，0&lt;车速&lt;15km/h，轮速方向不满足，RCTB不报警（BSD_01030012_04）"/>
+        <capltestcase name="BSD_01030012_05" title="开启拖车模式，RCTB不报警（BSD_01030012_05）"/>
+        <capltestcase name="BSD_01030012_06" title="退出R档，RCTB不报警（BSD_01030012_06）"/>
+      </testgroup>
+      <testgroup title="IGN-ON&amp;V≥15km/h，非R档，BSD/LCA一级/二级报警、不报警、状态确认场景（BSD_01030013）">
+        <capltestcase name="BSD_01030013_01" title="挂入R档，BSD/LCA待机，不报警（BSD_01030013_01）"/>
+        <capltestcase name="BSD_01030013_02" title="开启拖车模式，BSD/LCA功能抑制不报警（BSD_01030013_02）"/>
+        <capltestcase name="BSD_01030013_03" title="IGN-ON，非R档，车速为0km/h，BSD/LCA激活，不报警（BSD_01030013_03）"/>
+        <capltestcase name="BSD_01030013_04" title="车速由0增加至5km/h，BSD/LCA激活，不报警（BSD_01030013_04）"/>
+        <capltestcase name="BSD_01030013_05" title="车速增加至10km/h，BSD/LCA激活，BSD不报警（BSD_01030013_05）"/>
+        <capltestcase name="BSD_01030013_06" title="车速增加至15km/h，BSD/LCA激活，BSD一级报警（BSD_01030013_06）"/>
+        <capltestcase name="BSD_01030013_06_T" title="拖车模式，15km/h BSD一级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_06_L2" title="车速增加至15km/h，左转向灯Active，BSD二级报警（BSD_01030013_06_L2）"/>
+        <capltestcase name="BSD_01030013_06_L2_T" title="拖车模式，15km/h BSD二级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_07" title="车速增加至16km/h，BSD/LCA激活，BSD一级报警（BSD_01030013_07）"/>
+        <capltestcase name="BSD_01030013_07_T" title="拖车模式，16km/h BSD一级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_07_L2" title="车速增加至16km/h，左转向灯Active，BSD二级报警（BSD_01030013_07_L2）"/>
+        <capltestcase name="BSD_01030013_07_L2_T" title="拖车模式，16km/h BSD二级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_08" title="车速降低至10km/h，BSD/LCA激活，BSD一级报警（BSD_01030013_08）"/>
+        <capltestcase name="BSD_01030013_08_T" title="拖车模式，降至10km/h BSD一级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_08_L2" title="车速降低至10km/h，左转向灯Active，BSD二级报警（BSD_01030013_08_L2）"/>
+        <capltestcase name="BSD_01030013_08_L2_T" title="拖车模式，降至10km/h BSD二级报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030013_09" title="车速降低至9km/h，BSD/LCA激活，不报警（BSD_01030013_09）"/>
+        <capltestcase name="BSD_01030013_10" title="车速降低至5km/h，BSD/LCA激活，不报警（BSD_01030013_10）"/>
+        <capltestcase name="BSD_01030013_11" title="车速降低至0km/h，BSD/LCA激活，不报警（BSD_01030013_11）"/>
+      </testgroup>
+      <testgroup title="IGN-ON&amp;V≥15km/h，非R档，RCW报警/不报警/状态确认场景（BSD_01030014）">
+        <capltestcase name="BSD_01030014_01" title="挂入R档，RCW待机，不报警（BSD_01030014_01）"/>
+        <capltestcase name="BSD_01030014_02" title="开启拖车模式，RCW不激活，不报警（BSD_01030014_02）"/>
+        <capltestcase name="BSD_01030014_03" title="IGN-ON，非R档，车速为0km/h，RCW不激活，不报警（BSD_01030014_03）"/>
+        <capltestcase name="BSD_01030014_04" title="车速由0增加至5km/h，RCW不激活，不报警（BSD_01030014_04）"/>
+        <capltestcase name="BSD_01030014_05" title="车速增加至15km/h，RCW激活，C2报警（BSD_01030014_05）"/>
+        <capltestcase name="BSD_01030014_05_T" title="拖车模式，RCW车速报警工况不报警（开关保持ON）"/>
+        <capltestcase name="BSD_01030014_06" title="车速增加至15km/h，开启左转向灯，RCW激活，C2报警（BSD_01030014_06）"/>
+        <capltestcase name="BSD_01030014_06_T" title="拖车模式，RCW转向灯报警工况不报警（开关保持ON）"/>
+        <!-- 当前DBC未提供可写入的真实双闪灯输入，因此BSD_01030014_07未注册为可执行用例。 -->
+
+        <capltestcase name="BSD_01030014_09" title="车速降低至小于10km/h，RCW不激活，不报警（BSD_01030014_09）"/>
+        <capltestcase name="BSD_01030014_10" title="车速降低至0km/h，RCW不激活，不报警（BSD_01030014_10）"/>
+      </testgroup>
+      <testgroup title="DOW trailer mode positive alarm suppression">
+        <capltestcase name="BSD_01030001_02_Ajar_T" title="Trailer mode, DOW Ajar alarm suppressed; switch and system remain ON"/>
+        <capltestcase name="BSD_01030001_02_T" title="Trailer mode, DOW Full Open alarm suppressed; switch and system remain ON"/>
+        <capltestcase name="BSD_01030001_03_T" title="Trailer mode, IGN ACC DOW alarm suppressed"/>
+        <capltestcase name="BSD_01030001_03_FullOpen_T" title="Trailer mode, IGN ACC DOW Full Open alarm suppressed"/>
+        <capltestcase name="BSD_01030001_04_Ajar_T" title="Trailer mode, IGN ON DOW Ajar alarm suppressed"/>
+        <capltestcase name="BSD_01030001_04_T" title="Trailer mode, IGN ON DOW Full Open alarm suppressed"/>
+        <capltestcase name="BSD_01030001_06_Ajar_T" title="Trailer mode, reverse-gear DOW Ajar alarm suppressed"/>
+        <capltestcase name="BSD_01030001_06_T" title="Trailer mode, reverse-gear DOW Full Open alarm suppressed"/>
+        <capltestcase name="BSD_01030003_01_T" title="Trailer mode, DOW unarmed alarm suppressed"/>
+        <capltestcase name="BSD_01030006_T" title="Trailer mode, reverse-gear DOW alarm suppressed"/>
+        <capltestcase name="BSD_01030008_T" title="Trailer mode, DOW alarm suppressed with other features standby"/>
+      </testgroup>
+    </testgroup>
+<!--
+<testgroup title="4.紧急车道保持">
+  <capltestcase name="BSD_02070001" title="左侧紧急车道保持（BSD_02070001，待自动化）"/>
+  <capltestcase name="BSD_02070002" title="右侧紧急车道保持（BSD_02070002，待自动化）"/>
+</testgroup>
+-->
+<!--
+<testgroup title="5.报警指示与告警">
+  <capltestcase name="BSD_03010001" title="左侧报警指示灯（BSD_03010001，待自动化）"/>
+  <capltestcase name="BSD_03010002" title="右侧报警指示灯（BSD_03010002，待自动化）"/>
+  <capltestcase name="BSD_03010003" title="报警指示灯亮度调节（BSD_03010003，待自动化）"/>
+  <capltestcase name="BSD03020001" title="左侧开门预警（BSD03020001，待自动化）"/>
+  <capltestcase name="BSD03020002" title="右侧开门预警（BSD03020002，待自动化）"/>
+  <capltestcase name="BSD03020003" title="双侧开门预警（BSD03020003，待自动化）"/>
+  <capltestcase name="BSD03030001" title="双侧后向碰撞预警（BSD03030001，待自动化）"/>
+</testgroup>
+-->
+
+    <!--
+    <testgroup title="6.系统状态与报警">
+      <capltestcase name="BSD_03040001" title="系统正常（BSD_03040001）"/>
+      <capltestcase name="BSD_03040003" title="系统异常（BSD_03040003）"/>
+      <capltestcase name="BSD_03040004" title="后方横向来车预警正常（BSD_03040004）"/>
+      <capltestcase name="BSD_03040005" title="后方横向来车预警报警（BSD_03040005，待自动化）"/>
+      <capltestcase name="BSD_03040006" title="后方横向来车制动报警（BSD_03040006，待自动化）"/>
+      <capltestcase name="BSD_03040007" title="盲区监测和变道辅助一级报警（BSD_03040007，待自动化）"/>
+      <capltestcase name="BSD_03040008" title="盲区监测和变道辅助二级报警（BSD_03040008，待自动化）"/>
+      <capltestcase name="BSD_03040009" title="开门预警一级报警（BSD_03040009，待自动化）"/>
+      <capltestcase name="BSD_03040010" title="开门预警二级报警（BSD_03040010，待自动化）"/>
+      <capltestcase name="BSD_03040011" title="后向碰撞预警二级报警（BSD_03040011，待自动化）"/>
+      <capltestcase name="BSD_03040012" title="紧急车道保持功能触发（BSD_03040012，待自动化）"/>
+      <capltestcase name="BSD_02010001" title="左侧盲区检测回灌（BSDL）"/>
+      <capltestcase name="BSD_02010002" title="右侧盲区检测回灌（BSDR）"/>
+      <capltestcase name="BSD_02010003" title="双侧盲区检测回灌（BSDL+BSDR）"/>
+      <capltestcase name="BSD_02020001" title="左侧变道辅助回灌（LCA_L）"/>
+      <capltestcase name="BSD_02020002" title="右侧变道辅助回灌（LCA_R）"/>
+      <capltestcase name="BSD_02020003" title="双侧变道辅助回灌（LCA_L+LCA_R）"/>
+      <capltestcase name="BSD_02030001" title="左侧后方横向来车预警回灌（RCTAL）"/>
+      <capltestcase name="BSD_02030002" title="右侧后方横向来车预警回灌（RCTAR）"/>
+      <capltestcase name="BSD_02030003" title="双侧后方横向来车预警回灌（RCTAL+RCTAR）"/>
+      <capltestcase name="BSD_02040001" title="后方横向来车制动回灌（统一RCTBR入口）"/>
+      <capltestcase name="BSD_02040002" title="右侧后方横向来车制动回灌（RCTBR）"/>
+      <capltestcase name="BSD02040001_Ajar" title="左侧开门预警回灌：主驾门Ajar(1)，RLCR_1_DOWWarn=2（DOWL）"/>
+      <capltestcase name="BSD02040001_FullOpen" title="左侧开门预警回灌：主驾门Full Open(2)，RLCR_1_DOWWarn=2（DOWL）"/>
+      <capltestcase name="BSD02040002_Ajar" title="右侧开门预警回灌：右后门Ajar(1)，RRCR_1_DOWWarn=2（DOWR）"/>
+      <capltestcase name="BSD02040002_FullOpen" title="右侧开门预警回灌：右后门Full Open(2)，RRCR_1_DOWWarn=2（DOWR）"/>
+      <capltestcase name="BSD02040003" title="双侧开门预警回灌（DOWL+DOWR）"/>
+      <capltestcase name="BSD_02060001" title="左侧后向碰撞预警回灌（RCWL）"/>
+      <capltestcase name="BSD_02060002" title="右侧后向碰撞预警回灌（RCWR）"/>
+      <capltestcase name="BSD_02060003" title="双侧后向碰撞预警回灌（RCWL+RCWR）"/>
+    </testgroup>
+    -->
+
+<!--
+<testgroup title="8.雷达遮挡">
+  <capltestcase name="BSD_03050001" title="左雷达遮挡（BSD_03050001，待自动化）"/>
+  <capltestcase name="BSD_03050002" title="右雷达遮挡（BSD_03050002，待自动化）"/>
+  <capltestcase name="BSD_03050003" title="左&amp;右雷达同时遮挡（BSD_03050003，待自动化）"/>
+</testgroup>
+-->
+
+
+    <testgroup title="5.会话结束">
+      <capltestcase name="FuncTest_Session_Stop" title="功能测试会话结束（FUNC_SESSION_STOP）"/>
+    </testgroup>
+  </testgroup>
+</testmodule>

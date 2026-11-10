@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testmodule title="功能测试用例模板" version="1.0" xmlns="http://www.vector-informatik.de/CANoe/TestModule/1.20">
+  <capltestcase name="FuncTest_Session_Start" title="FUNC_SESSION_START | 功能测试会话初始化"/>
+  <capltestcase name="FUNC_TC_TEMPLATE_001" title="FUNC_TC_TEMPLATE_001 | 功能测试用例模板"/>
+  <capltestcase name="FuncTest_Session_Stop" title="FUNC_SESSION_STOP | 功能测试会话结束"/>
+</testmodule>
