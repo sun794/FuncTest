@@ -1,4 +1,6 @@
-# CANoe 备份、日志、报告、工程缓存
+# 新建 .gitignore 写入过滤规则
+@'
+# CANoe 临时产物
 *.bak
 *.vxt
 *.sttse
@@ -6,3 +8,4 @@
 *.html
 *.xml
 ReportAndLog/
+'@ | Out-File .gitignore -Encoding utf8
