@@ -1,0 +1,8 @@
+# CANoe 备份、日志、报告、工程缓存
+*.bak
+*.vxt
+*.sttse
+*.tse
+*.html
+*.xml
+ReportAndLog/
