@@ -6,6 +6,7 @@ variables
   char LoggingBLockName[50] = "Logging";
   char logFile[500];
   char gCurrentCaseId[500];
+  const long kCaseFinishPostTriggerMs = 1;
 }
 
 // 函数作用：组合用例编号和标题说明，作为BLF文件名使用。
@@ -54,19 +55,21 @@ void loggingStart()
   testReportAddExternalRef("url", "Log", reflogfilename);
 }
 
-// 函数作用：等待最后一批CAN报文落盘后停止当前BLF记录。
-// 关键结果：停止动作只影响日志记录，不参与功能信号的PASS/FAIL判定。
+// 函数作用：等待最后一批CAN报文落盘，并在用例返回后保留结束状态。
+// 关键结果：1 ms后触发停止，让测试引擎写出的本条用例结束状态进入本条BLF。
 void loggingStop()
 {
-// 停止前等待最后一批CAN报文落盘，确保判定后快照和环境恢复动作尽量写入BLF。
+  // 停止前等待最后一批CAN报文落盘，确保判定后快照和环境恢复动作写入BLF。
   testWaitForTimeout(1000);
-  stopLogging(LoggingBLockName);
+  stopLogging(LoggingBLockName, kCaseFinishPostTriggerMs);
 }
 
 // 函数作用：启动当前用例的独立日志，文件名包含用例编号和标题说明。
 // 关键结果：后续回灌、信号判定和环境恢复动作都会写入当前用例BLF。
 void StartToLogging()
 {
+  // 等待1 ms跨过用例切换边界，避免上一条用例的结束事件进入当前BLF。
+  testWaitForTimeout(1);
   loggingStart();
   testWaitForTimeout(1000);
 }
@@ -75,7 +78,6 @@ void StartToLogging()
 // 关键结果：保证当前用例的最后判定、信号快照和清理报文有机会写入BLF。
 void StopToLogging()
 {
-  testWaitForTimeout(1000);
   loggingStop();
 }
 

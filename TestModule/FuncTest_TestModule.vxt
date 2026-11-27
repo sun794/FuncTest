@@ -26,7 +26,7 @@
 
     <testgroup title="3.系统激活条件">
       <testgroup title="整车设防-->解防，DOW开关开启，DOW报警/不报警场景（BSD_01030001）">
-        <capltestcase name="BSD_01030001_01" title="IGN OFF，无开门信号，DOW不报警（BSD_01030001_01）"/>
+        <capltestcase name="BSD_01030001_01" title="点火关闭，无开门信号，DOW应触发一级报警（BSD_01030001_01）"/>
         <capltestcase name="BSD_01030001_02_Ajar" title="IGN OFF，主驾门Ajar(1)，DOW二级报警（BSD_01030001_02_Ajar）"/>
         <capltestcase name="BSD_01030001_02" title="IGN OFF，主驾门Full Open(2)，DOW二级报警（BSD_01030001_02）"/>
         <capltestcase name="BSD_01030001_03" title="IGN ACC，主驾门Ajar(1)，DOW二级报警（BSD_01030001_03）"/>
@@ -118,18 +118,18 @@
         <capltestcase name="BSD_01030014_09" title="车速降低至小于10km/h，RCW不激活，不报警（BSD_01030014_09）"/>
         <capltestcase name="BSD_01030014_10" title="车速降低至0km/h，RCW不激活，不报警（BSD_01030014_10）"/>
       </testgroup>
-      <testgroup title="DOW trailer mode positive alarm suppression">
-        <capltestcase name="BSD_01030001_02_Ajar_T" title="Trailer mode, DOW Ajar alarm suppressed; switch and system remain ON"/>
-        <capltestcase name="BSD_01030001_02_T" title="Trailer mode, DOW Full Open alarm suppressed; switch and system remain ON"/>
-        <capltestcase name="BSD_01030001_03_T" title="Trailer mode, IGN ACC DOW alarm suppressed"/>
-        <capltestcase name="BSD_01030001_03_FullOpen_T" title="Trailer mode, IGN ACC DOW Full Open alarm suppressed"/>
-        <capltestcase name="BSD_01030001_04_Ajar_T" title="Trailer mode, IGN ON DOW Ajar alarm suppressed"/>
-        <capltestcase name="BSD_01030001_04_T" title="Trailer mode, IGN ON DOW Full Open alarm suppressed"/>
-        <capltestcase name="BSD_01030001_06_Ajar_T" title="Trailer mode, reverse-gear DOW Ajar alarm suppressed"/>
-        <capltestcase name="BSD_01030001_06_T" title="Trailer mode, reverse-gear DOW Full Open alarm suppressed"/>
-        <capltestcase name="BSD_01030003_01_T" title="Trailer mode, DOW unarmed alarm suppressed"/>
-        <capltestcase name="BSD_01030006_T" title="Trailer mode, reverse-gear DOW alarm suppressed"/>
-        <capltestcase name="BSD_01030008_T" title="Trailer mode, DOW alarm suppressed with other features standby"/>
+      <testgroup title="拖车模式下正向报警工况的DOW报警抑制">
+        <capltestcase name="BSD_01030001_02_Ajar_T" title="拖车模式，DOW车门未关严报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_02_T" title="拖车模式，DOW车门全开报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_03_T" title="拖车模式，ACC挡下DOW车门未关严报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_03_FullOpen_T" title="拖车模式，ACC挡下DOW车门全开报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_04_Ajar_T" title="拖车模式，ON挡下DOW车门未关严报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_04_T" title="拖车模式，ON挡下DOW车门全开报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_06_Ajar_T" title="拖车模式，倒挡时DOW车门未关严报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030001_06_T" title="拖车模式，倒挡时DOW车门全开报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030003_01_T" title="拖车模式，未设防时DOW报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030006_T" title="拖车模式，倒挡时DOW报警受抑制；开关和系统保持开启"/>
+        <capltestcase name="BSD_01030008_T" title="拖车模式，其他功能待机时DOW报警受抑制；开关和系统保持开启"/>
       </testgroup>
     </testgroup>
 <!--

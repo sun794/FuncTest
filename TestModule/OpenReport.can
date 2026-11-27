@@ -15,18 +15,23 @@ variables
 // 执行方式：读取报告路径，转换为绝对路径，通过系统命令异步打开HTML文件。
 Void OpenSpecReport()
 {
-  char cmd[255];
+  char cmd[512];
   char buffer[256];
-  char FullCmd[255];
+  char FullCmd[512];
  
   char absPath[256];
   // 面板变量可能保存相对路径，先读取再转换为绝对路径。
   sysGetVariableString(sysvar::FlashPannel::ReportPath, buffer, elcount(buffer));
+  if (strlen(buffer) == 0)
+  {
+    write("报告路径为空，无法打开报告");
+    return;
+  }
   // sysExecCmd要求绝对路径，因此这里不能直接使用面板原始值。
   getAbsFilePath(buffer, absPath, elcount(absPath));
   write("打开报告路径:%s.html",absPath);
   // 使用start异步打开浏览器，避免阻塞CANoe测试线程。
-  snprintf(cmd, elCount(cmd), "start %s.html", absPath);
+  snprintf(cmd, elCount(cmd), "start \"\" \"%s.html\"", absPath);
   snprintf(FullCmd,elCount(FullCmd),"%s & exit",cmd);
   sysExecCmd(FullCmd, "" );
 
