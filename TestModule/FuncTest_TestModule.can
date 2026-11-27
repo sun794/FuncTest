@@ -1847,7 +1847,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (leftValue != 0)
       {
         leftHoldMs = leftHoldMs + BSD_POLL_MS;
-        if ((leftHoldMs >= BSD_ALARM_HOLD_MS) && !leftMatched)
+        if ((leftHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !leftMatched)
         {
           leftMatched = 1;
           latchedLeftValue = leftValue;
@@ -1861,7 +1861,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (rightValue != 0)
       {
         rightHoldMs = rightHoldMs + BSD_POLL_MS;
-        if ((rightHoldMs >= BSD_ALARM_HOLD_MS) && !rightMatched)
+        if ((rightHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !rightMatched)
         {
           rightMatched = 1;
           latchedRightValue = rightValue;
@@ -1877,7 +1877,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (leftValue == RCTA_WARN_ON)
       {
         leftHoldMs = leftHoldMs + BSD_POLL_MS;
-        if ((leftHoldMs >= BSD_ALARM_HOLD_MS) && !leftMatched)
+        if ((leftHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !leftMatched)
         {
           leftMatched = 1;
           latchedLeftValue = leftValue;
@@ -1891,7 +1891,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (rightValue == RCTA_WARN_ON)
       {
         rightHoldMs = rightHoldMs + BSD_POLL_MS;
-        if ((rightHoldMs >= BSD_ALARM_HOLD_MS) && !rightMatched)
+        if ((rightHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !rightMatched)
         {
           rightMatched = 1;
           latchedRightValue = rightValue;
@@ -1907,7 +1907,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (leftValue == RCW_WARN_LEVEL_C2)
       {
         leftHoldMs = leftHoldMs + BSD_POLL_MS;
-        if ((leftHoldMs >= BSD_ALARM_HOLD_MS) && !leftMatched)
+        if ((leftHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !leftMatched)
         {
           leftMatched = 1;
           latchedLeftValue = leftValue;
@@ -1921,7 +1921,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
       if (rightValue == RCW_WARN_LEVEL_C2)
       {
         rightHoldMs = rightHoldMs + BSD_POLL_MS;
-        if ((rightHoldMs >= BSD_ALARM_HOLD_MS) && !rightMatched)
+        if ((rightHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !rightMatched)
         {
           rightMatched = 1;
           latchedRightValue = rightValue;
@@ -1935,7 +1935,7 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
     else if (currentMatched)
     {
       holdMs = holdMs + BSD_POLL_MS;
-      if ((holdMs >= BSD_ALARM_HOLD_MS) && !holdMatched)
+      if ((holdMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !holdMatched)
       {
         holdMatched = 1;
         latchedLeftValue = leftValue;
@@ -3257,7 +3257,7 @@ long FuncTestWaitBsdLcaAlarmBaselineZero(long timeoutMs)
         (FuncTestGetRightBsdWarn() == 0))
     {
       holdMs = holdMs + BSD_POLL_MS;
-      if (holdMs >= BSD_ALARM_HOLD_MS) return 1;
+      if (holdMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) return 1;
     }
     else
     {
@@ -3440,7 +3440,7 @@ long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long ex
     if (alarmValue == expectedAlarmLevel)
     {
       alarmHoldMs = alarmHoldMs + BSD_POLL_MS;
-      if ((alarmHoldMs >= BSD_ALARM_HOLD_MS) && !alarmMatched)
+      if ((alarmHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS) && !alarmMatched)
       {
         alarmMatched = 1;
         FuncTestRecordReplayAlarm("RLCR_1_BSDWarn", alarmValue, kAlarmBsd);
@@ -3930,7 +3930,7 @@ long FuncTestWaitRctaAlarmBaselineZero(long timeoutMs)
         (FuncTestGetRightDowWarn() == 0))
     {
       holdMs = holdMs + BSD_POLL_MS;
-      if (holdMs >= BSD_ALARM_HOLD_MS)
+      if (holdMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS)
       {
         return 1;
       }
@@ -4552,7 +4552,7 @@ long FuncTestWaitRctbAlarmBaselineZero(long timeoutMs)
         (FuncTestGetRightRctbReq() == 0))
     {
       holdMs = holdMs + BSD_POLL_MS;
-      if (holdMs >= BSD_ALARM_HOLD_MS)
+      if (holdMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS)
       {
         return 1;
       }
@@ -5967,7 +5967,7 @@ long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
     else if (rctaValue == RCTA_WARN_ON)
     {
       rctaHoldMs = rctaHoldMs + BSD_POLL_MS;
-      if (rctaHoldMs >= BSD_ALARM_HOLD_MS)
+      if (rctaHoldMs >= BSD_ALARM_HOLD_MS + BSD_POLL_MS)
       {
         rctaMatched = 1;
       }
