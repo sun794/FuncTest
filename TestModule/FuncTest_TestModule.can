@@ -4,20 +4,20 @@
  * 功能测试模块：供应商自测报告用例与面板回灌按钮共用同一 UDP 触发链路。
  * BSDL/BSDR/DOWL/DOWR/RCWL/RCWR/RCTAL/RCTAR/RCTBL/RCTBR 均由 IPClient.can 执行回灌。
  *
- * ??????????????:
- *   1. testcase ??????????????????????????????????????????
- *   2. FuncTestRun* ????????????????????????????????????
- *   3. FuncTestVerify* FuncTestMonitor* ????????????????????????????????????????????
- *   4. BsdTestLib.cin??????????????????????????UDP??????CAN????????????????????
+ * 模块结构:
+ *   1. testcase 是 CANoe 测试入口，每个用例调用对应的公共执行函数。
+ *   2. FuncTestRun* 负责组织测试步骤，包括环境设置、前置确认、回灌和结果记录。
+ *   3. FuncTestVerify* 用于检查前置条件或目标状态；FuncTestMonitor* 用于持续监测信号和回灌过程。
+ *   4. BsdTestLib.cin 提供信号设置、状态读取和判定等公共函数；IPClient.can 负责执行 UDP 回灌。
  *
- * ????????????????????????:
- *   ?????????? -> ????????/???????????? -> ???????????? -> ????UDP????
- *   -> ????????50ms???? -> ???????????? -> ?????????????? -> ????/???? -> ??????????
+ * 单条回灌用例的基本流程:
+ *   设置测试环境和功能前置条件 -> 确认真实 CAN 反馈 -> 触发 UDP 回灌
+ *   -> 持续监测目标报警直至回灌结束 -> 记录判定结果和信号快照 -> 恢复测试环境
  *
- * ????????:
- *   - ??????????????????????????????????????????????????????
- *   - ??????????????????????????????????->??????->????????????????????????FAIL??
- *   - ????case??????????????????????????????case??????????????????????????????????
+ * 编写约定:
+ *   - 只有前置条件通过真实 CAN 反馈确认后，才允许触发回灌。
+ *   - 报警监测应紧跟回灌触发并覆盖整个回灌过程；异常时记录失败原因和相关信号。
+ *   - 每个 testcase 应独立记录测试步骤，并在结束时恢复环境，避免影响后续用例。
  */
 
 includes
@@ -140,9 +140,7 @@ variables
   char gDowTrailerStateFailure[256];
 }
 
-// ============================================================================
-// DTC??????????????????????????????????????????????????
-// ============================================================================
+
 // 函数作用：向对应雷达发送ISO-TP流控帧，允许多帧DTC响应继续传输。
 void FuncTestSendDtcFlowControl()
 {
@@ -1951,11 +1949,11 @@ void FuncTestReportCaseOverview(char caseId[], char bilingualTitle[])
            "通过规则：自动化用例要求前置条件和真实CAN反馈满足期望，回灌类还必须完成整段回灌；"
            "手动用例只记录人工执行提示和现场信号，不自动生成PASS/FAIL功能结论。\n"
            "失败规则：任一关键前置、真实反馈、报警值或回灌完成条件不满足，报告中记录实际值和未满足项。\n"
-           "日志证据：CAN报文保存Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\%s.blf",
+           "日志证据：CAN报文保存Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\LogFile_%s.blf",
            caseId,
            bilingualTitle,
            TimeString,
-           caseId);
+           gCurrentCaseId);
   testStep("0. 用例说明", overview);
 }
 // 函数作用：初始化报告和BLF，设置用例标题并写入报告阅读说明。
@@ -1963,8 +1961,8 @@ void FuncTestSetBilingualCaseTitle(char caseId[], char bilingualTitle[])
 {
   InitReportAndLog("FuncTest_TestModule");
   // 调用处传入“中文(功能英文名)”，避免在报告标题中显示用例编号。
-  // BLF文件名使用测试树标题；Windows非法文件名字符在SetCurrentCaseId中替换为下划线。
-  SetCurrentCaseId(bilingualTitle);
+  // BLF文件名包含用例编号和标题说明；非法文件名字符会被替换为下划线。
+  SetCurrentCaseId(caseId, bilingualTitle);
   testCaseTitle(caseId, bilingualTitle);
 // 先设置测试用例标题，再启动日志，保证BLF文件名、HTML外链和报告标题指向同一条用例
   StartToLogging();
@@ -2016,8 +2014,8 @@ void FuncTestFormatSnapshotBsdFeedback(int value, char text[])
   switch (value)
   {
     case 0: snprintf(text, 64, "未激活"); break;
-    case 1: snprintf(text, 64, "OFF"); break;
-    case 2: snprintf(text, 64, "ON"); break;
+    case 1: snprintf(text, 64, "功能关闭"); break;
+    case 2: snprintf(text, 64, "功能开启"); break;
     case 3: snprintf(text, 64, "保留"); break;
     default: snprintf(text, 64, "未知"); break;
   }
@@ -2031,7 +2029,7 @@ void FuncTestFormatSnapshotRctbFunction(int value, char text[])
 {
   switch (value)
   {
-    case 0: snprintf(text, 64, "OFF"); break;
+    case 0: snprintf(text, 64, "关闭"); break;
     case 1: snprintf(text, 64, "仅报警"); break;
     case 2: snprintf(text, 64, "报警并制动"); break;
     case 3: snprintf(text, 64, "保留"); break;
@@ -2050,7 +2048,8 @@ void FuncTestReportSignalSnapshot(char stepName[])
   int rightSysSt;
   int leftBsdFeedbackSt;
   int rightBsdFeedbackSt;
-  int dowFunctionSt;
+  int leftDowFunctionSt;
+  int rightDowFunctionSt;
   int leftRcwFunctionSt;
   int rightRcwFunctionSt;
   int leftRctbFunctionSt;
@@ -2059,7 +2058,8 @@ void FuncTestReportSignalSnapshot(char stepName[])
   char rightSysText[64];
   char leftBsdFeedbackText[64];
   char rightBsdFeedbackText[64];
-  char dowFunctionText[64];
+  char leftDowFunctionText[64];
+  char rightDowFunctionText[64];
   char leftRcwFunctionText[64];
   char rightRcwFunctionText[64];
   char leftRctbFunctionText[64];
@@ -2069,7 +2069,8 @@ void FuncTestReportSignalSnapshot(char stepName[])
   rightSysSt = FuncTestGetRightSysSt();
   leftBsdFeedbackSt = FuncTestGetLeftBsdFeedback();
   rightBsdFeedbackSt = FuncTestGetRightBsdFeedback();
-  dowFunctionSt = FuncTestGetLeftDowFeedback();
+  leftDowFunctionSt = FuncTestGetLeftDowFeedback();
+  rightDowFunctionSt = FuncTestGetRightDowFeedback();
   leftRcwFunctionSt = FuncTestGetLeftRcwFeedback();
   rightRcwFunctionSt = FuncTestGetRightRcwFeedback();
   leftRctbFunctionSt = FuncTestGetLeftRctaRctbFeedback();
@@ -2078,7 +2079,8 @@ void FuncTestReportSignalSnapshot(char stepName[])
   FuncTestFormatSnapshotSystemState(rightSysSt, rightSysText);
   FuncTestFormatSnapshotBsdFeedback(leftBsdFeedbackSt, leftBsdFeedbackText);
   FuncTestFormatSnapshotBsdFeedback(rightBsdFeedbackSt, rightBsdFeedbackText);
-  FuncTestFormatSnapshotBsdFeedback(dowFunctionSt, dowFunctionText);
+  FuncTestFormatSnapshotBsdFeedback(leftDowFunctionSt, leftDowFunctionText);
+  FuncTestFormatSnapshotBsdFeedback(rightDowFunctionSt, rightDowFunctionText);
   FuncTestFormatSnapshotBsdFeedback(leftRcwFunctionSt, leftRcwFunctionText);
   FuncTestFormatSnapshotBsdFeedback(rightRcwFunctionSt, rightRcwFunctionText);
   FuncTestFormatSnapshotRctbFunction(leftRctbFunctionSt, leftRctbFunctionText);
@@ -2086,12 +2088,14 @@ void FuncTestReportSignalSnapshot(char stepName[])
   snprintf(snapshot, elcount(snapshot),
            "RLCR_1_SysSt=%d(%s);\nRRCR_1_SysSt=%d(%s);\n"
            "RLCR_2_BSDLCWONOFFSts=%d(%s);\nRRCR_2_BSDLCWONOFFSts=%d(%s);\n"
-           "RLCR_2_DOWONOFFSts=%d(%s);\nRLCR_2_RCWONOFFSts=%d(%s);\n"
-           "RRCR_2_RCWONOFFSts=%d(%s);\nRLCR_2_RCTARCTBONOFFSts=%d(%s);\n"
+            "RLCR_2_DOWONOFFSts=%d(%s);\nRRCR_2_DOWONOFFSts=%d(%s);\n"
+            "RLCR_2_RCWONOFFSts=%d(%s);\n"
+            "RRCR_2_RCWONOFFSts=%d(%s);\nRLCR_2_RCTARCTBONOFFSts=%d(%s);\n"
            "RRCR_2_RCTARCTBONOFFSts=%d(%s).",
            leftSysSt,leftSysText,rightSysSt,rightSysText,
            leftBsdFeedbackSt,leftBsdFeedbackText,rightBsdFeedbackSt,rightBsdFeedbackText,
-           dowFunctionSt,dowFunctionText,leftRcwFunctionSt,leftRcwFunctionText,
+            leftDowFunctionSt,leftDowFunctionText,rightDowFunctionSt,rightDowFunctionText,
+            leftRcwFunctionSt,leftRcwFunctionText,
            rightRcwFunctionSt,rightRcwFunctionText,leftRctbFunctionSt,leftRctbFunctionText,
            rightRctbFunctionSt,rightRctbFunctionText);
   write("[SIGNAL SNAPSHOT] %s", snapshot);
@@ -2268,17 +2272,24 @@ void FuncTestRunDowReplayCase(char caseId[], char title[], char replayName[],
   FuncTestRunReplayCase(caseId, title, replayName, replayType);
 }
 
-// 当前DBC没有右侧DOW功能开关反馈，只有RLCR_2_DOWONOFFSts；因此这里有意只判定真实存在的左侧信号。
+// DOW开关状态必须同时由左右雷达反馈确认，避免单侧未跟随后误判成功。
 long FuncTestWaitDowFunctionState(int enabled, long timeoutMs)
 {
   long elapsed;
-  int value;
+  int leftValue;
+  int rightValue;
 
   elapsed = 0;
   while (elapsed < timeoutMs)
   {
-    value = FuncTestGetLeftDowFeedback();
-    if ((enabled && value == DOW_FUNC_ON) || (!enabled && value != DOW_FUNC_ON))
+    leftValue = FuncTestGetLeftDowFeedback();
+    rightValue = FuncTestGetRightDowFeedback();
+    if ((enabled &&
+         (leftValue == DOW_FUNC_ON) &&
+         (rightValue == DOW_FUNC_ON)) ||
+        (!enabled &&
+         (leftValue != DOW_FUNC_ON) &&
+         (rightValue != DOW_FUNC_ON)))
     {
       return 1;
     }
@@ -2299,25 +2310,28 @@ long FuncTestCheckDowTrailerState()
   long leftSysSt;
   long rightSysSt;
   long dowSwitch;
-  long dowFeedback;
+  long leftDowFeedback;
+  long rightDowFeedback;
 
   trailerSts = FuncTestGetTrailerConnectSts();
   leftSysSt = FuncTestGetLeftSysSt();
   rightSysSt = FuncTestGetRightSysSt();
   dowSwitch = FuncTestGetDowSwitch();
-  dowFeedback = FuncTestGetLeftDowFeedback();
+  leftDowFeedback = FuncTestGetLeftDowFeedback();
+  rightDowFeedback = FuncTestGetRightDowFeedback();
   if ((trailerSts == 1) &&
       (leftSysSt == BSD_SYS_ST_ON) &&
       (rightSysSt == BSD_SYS_ST_ON) &&
       (dowSwitch == DOW_IHU_SWITCH_ON) &&
-      (dowFeedback == DOW_FUNC_ON))
+      (leftDowFeedback == DOW_FUNC_ON) &&
+      (rightDowFeedback == DOW_FUNC_ON))
   {
     return 1;
   }
 
   snprintf(gDowTrailerStateFailure, elcount(gDowTrailerStateFailure),
-           "TCM_1::TCM_1_TrailerSts=%ld; RLCR_1_SysSt=%ld; RRCR_1_SysSt=%ld; ICC_DA_15_DOWSettingSt=%ld; RLCR_2_DOWONOFFSts=%ld; expected 1/1/1/1/2",
-           trailerSts, leftSysSt, rightSysSt, dowSwitch, dowFeedback);
+           "实际信号：TCM_1_TrailerSts=%ld；RLCR_1_SysSt=%ld；RRCR_1_SysSt=%ld；ICC_DA_15_DOWSettingSt=%ld；RLCR_2_DOWONOFFSts=%ld；RRCR_2_DOWONOFFSts=%ld；期望值为1/1/1/1/2/2",
+           trailerSts, leftSysSt, rightSysSt, dowSwitch, leftDowFeedback, rightDowFeedback);
   return 0;
 }
 
@@ -2352,12 +2366,14 @@ long FuncTestVerifyDowScenarioPrecondition(int expectedSwitchValue,
                                            int requireRadarFeedback)
 {
   long elapsed;
-  int dowFunctionSt;
+  int leftDowFunctionSt;
+  int rightDowFunctionSt;
 
   elapsed = 0;
   while (elapsed < BSD_PRECOND_WAIT_MS)
   {
-    dowFunctionSt = FuncTestGetLeftDowFeedback();
+    leftDowFunctionSt = FuncTestGetLeftDowFeedback();
+    rightDowFunctionSt = FuncTestGetRightDowFeedback();
     if ((FuncTestGetDowSwitch() == expectedSwitchValue) &&
         (FuncTestGetFuelVehPowerMode() == expectedKeySts) &&
         (FuncTestGetArmingStatus() == expectedArmingSts) &&
@@ -2374,8 +2390,12 @@ long FuncTestVerifyDowScenarioPrecondition(int expectedSwitchValue,
         (!requireRadarFeedback ||
          ((FuncTestGetLeftSysSt() == BSD_SYS_ST_ON) &&
           (FuncTestGetRightSysSt() == BSD_SYS_ST_ON) &&
-          ((expectedSwitchEnabled && (dowFunctionSt == DOW_FUNC_ON)) ||
-           (!expectedSwitchEnabled && (dowFunctionSt != DOW_FUNC_ON))))))
+           ((expectedSwitchEnabled &&
+             (leftDowFunctionSt == DOW_FUNC_ON) &&
+             (rightDowFunctionSt == DOW_FUNC_ON)) ||
+            (!expectedSwitchEnabled &&
+             (leftDowFunctionSt != DOW_FUNC_ON) &&
+             (rightDowFunctionSt != DOW_FUNC_ON))))))
     {
       return 1;
     }
@@ -2759,15 +2779,87 @@ void FuncTestRunSwitchCase(char caseId[], char title[], long switchType)
 // 函数作用：把测试状态、快照或失败原因写入HTML报告。
 void FuncTestReportPreconditionCase(char expected[], long outputOk)
 {
+  char result[1536];
+  char leftSysText[64];
+  char rightSysText[64];
+  char leftBsdText[64];
+  char rightBsdText[64];
+  long leftSysSt;
+  long rightSysSt;
+  long leftBsdSt;
+  long rightBsdSt;
+  long leftDowSt;
+  long rightDowSt;
+  long leftRctaRctbSt;
+  long rightRctaRctbSt;
+  long leftDowWarn;
+  long rightDowWarn;
+  long leftRctaWarn;
+  long rightRctaWarn;
+  long leftRctbWarn;
+  long rightRctbWarn;
+
   // 前置报告只记录当前信号和结果，不停止BLF；后续回灌与报警判定仍需写入同一份日志。
   FuncTestReportSignalSnapshot("2. CAN输出信号快照");
+  leftSysSt = FuncTestGetLeftSysSt();
+  rightSysSt = FuncTestGetRightSysSt();
+  leftBsdSt = FuncTestGetLeftBsdFeedback();
+  rightBsdSt = FuncTestGetRightBsdFeedback();
+  leftDowSt = FuncTestGetLeftDowFeedback();
+  rightDowSt = FuncTestGetRightDowFeedback();
+  leftRctaRctbSt = FuncTestGetLeftRctaRctbFeedback();
+  rightRctaRctbSt = FuncTestGetRightRctaRctbFeedback();
+  leftDowWarn = FuncTestGetLeftDowWarn();
+  rightDowWarn = FuncTestGetRightDowWarn();
+  leftRctaWarn = FuncTestGetLeftRctaWarn();
+  rightRctaWarn = FuncTestGetRightRctaWarn();
+  leftRctbWarn = FuncTestGetLeftRctbWarn();
+  rightRctbWarn = FuncTestGetRightRctbWarn();
+  if (leftSysSt == BSD_SYS_ST_ON) snprintf(leftSysText, 64, "系统正常");
+  else if (leftSysSt == 2) snprintf(leftSysText, 64, "临时故障");
+  else if (leftSysSt == 3) snprintf(leftSysText, 64, "系统故障");
+  else snprintf(leftSysText, 64, "未就绪或未知");
+  if (rightSysSt == BSD_SYS_ST_ON) snprintf(rightSysText, 64, "系统正常");
+  else if (rightSysSt == 2) snprintf(rightSysText, 64, "临时故障");
+  else if (rightSysSt == 3) snprintf(rightSysText, 64, "系统故障");
+  else snprintf(rightSysText, 64, "未就绪或未知");
+  switch (leftBsdSt)
+  {
+    case 0: snprintf(leftBsdText, 64, "未激活"); break;
+    case 1: snprintf(leftBsdText, 64, "功能关闭"); break;
+    case 2: snprintf(leftBsdText, 64, "功能开启"); break;
+    case 3: snprintf(leftBsdText, 64, "保留状态"); break;
+    default: snprintf(leftBsdText, 64, "未知反馈状态"); break;
+  }
+  switch (rightBsdSt)
+  {
+    case 0: snprintf(rightBsdText, 64, "未激活"); break;
+    case 1: snprintf(rightBsdText, 64, "功能关闭"); break;
+    case 2: snprintf(rightBsdText, 64, "功能开启"); break;
+    case 3: snprintf(rightBsdText, 64, "保留状态"); break;
+    default: snprintf(rightBsdText, 64, "未知反馈状态"); break;
+  }
+  snprintf(result, elcount(result),
+           "期望结果：%s\n实际结果：RLCR_1_SysSt=%ld(%s)；RRCR_1_SysSt=%ld(%s)；"
+           "RLCR_2_BSDLCWONOFFSts=%ld(%s)；RRCR_2_BSDLCWONOFFSts=%ld(%s)；"
+           "RLCR_2_DOWONOFFSts=%ld；RRCR_2_DOWONOFFSts=%ld；RLCR_1_DOWWarn=%ld；RRCR_1_DOWWarn=%ld；"
+           "RLCR_2_RCTARCTBONOFFSts=%ld；RRCR_2_RCTARCTBONOFFSts=%ld；"
+           "RLCR_2_RCTAWarn=%ld；RRCR_2_RCTAWarn=%ld；RLCR_2_RCTBWarn=%ld；RRCR_2_RCTBWarn=%ld",
+           expected,
+           leftSysSt, leftSysText,
+           rightSysSt, rightSysText,
+           leftBsdSt, leftBsdText,
+           rightBsdSt, rightBsdText,
+           leftDowSt, rightDowSt, leftDowWarn, rightDowWarn,
+           leftRctaRctbSt, rightRctaRctbSt,
+           leftRctaWarn, rightRctaWarn, leftRctbWarn, rightRctbWarn);
   if (outputOk)
   {
-    testStepPass("2. CAN输出判定", expected);
+    testStepPass("2. CAN输出判定", result);
   }
   else
   {
-    testStepFail("2. CAN输出判定", expected);
+    testStepFail("2. CAN输出判定", result);
   }
 }
 
@@ -3812,10 +3904,8 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
     if (outputOk)
       outputOk = FuncTestWaitRctaAlarmBaselineZero(BSD_PRECOND_WAIT_MS);
     FuncTestReportPreconditionCase(
-      "RLCR_1_SysSt=1; RRCR_1_SysSt=1; "
-      "RLCR_2_BSDLCWONOFFSts=2(ON); RRCR_2_BSDLCWONOFFSts=2(ON); "
-      "RLCR_2_RCTARCTBONOFFSts=1(RCTA仅预警); "
-      "RRCR_2_RCTARCTBONOFFSts=1(RCTA仅预警).",
+      "左右雷达系统状态均为1（正常）；左右BSD反馈均为2（开启）；"
+      "左右RCTA/RCTB反馈均为1（仅预警）。",
       outputOk);
   }
   else
@@ -3827,10 +3917,8 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
       outputOk = FuncTestWaitRctaAlarmBaselineZero(BSD_PRECOND_WAIT_MS);
     }
     FuncTestReportPreconditionCase(
-      "RLCR_1_SysSt=1; RRCR_1_SysSt=1; "
-      "RLCR_2_RCTARCTBONOFFSts=1(RCTA开启仅预警); "
-      "RRCR_2_RCTARCTBONOFFSts=1(RCTA开启仅预警); "
-      "RLCR_2/RRCR_2_RCTAWarn=0; RLCR_1/RRCR_1_DOWWarn=0.",
+      "左右雷达系统状态均为1（正常）；左右RCTA/RCTB反馈均为1（仅预警）；"
+      "左右RCTA及DOW报警值均为0。",
       outputOk);
   }
 
@@ -5179,13 +5267,13 @@ void FuncTestRunTrailerModeCase(char caseId[], char title[], int trailerConnecte
     testStep("1. 前置条件", "FLZCU_9::FuelVehPowerMode=2; TCM_1::TCM_1_TrailerSts=1(Active)");
     outputOk = VerifyBsdPreconditionOutputs(BSD_PRECOND_WAIT_MS);
 
-    FuncTestReportPreconditionCase("RLCR_1_SysSt=1; RRCR_1_SysSt=1; RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2.", outputOk);
+    FuncTestReportPreconditionCase("左右雷达系统状态均为1（正常）；左右BSD反馈均为2（开启）。", outputOk);
   }
   else
   {
     testStep("1. 前置条件", "FLZCU_9::FuelVehPowerMode=2; TCM_1::TCM_1_TrailerSts=0(Not Active)");
     outputOk = VerifyBsdPreconditionOutputs(BSD_PRECOND_WAIT_MS);
-    FuncTestReportPreconditionCase("RLCR_1_SysSt=1; RRCR_1_SysSt=1; RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2.", outputOk);
+    FuncTestReportPreconditionCase("左右雷达系统状态均为1（正常）；左右BSD反馈均为2（开启）。", outputOk);
   }
   SetTrailerConnectSts(0);
   testStep("3. 环境恢复", "已解除拖车状态并恢复默认测试环境");
@@ -5212,8 +5300,9 @@ void FuncTestRunDowReverseDoorCaseEx(char caseId[], char title[], int trailerMod
   testStep("1. Preconditions", "IGN ON; reverse gear; vehicle speed 0; driver door full open; DOW switch ON");
   outputOk = FuncTestVerifySwitchState(kSwitchDow, 1);
   if (outputOk) outputOk = WaitRlcrRctaWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
+  if (outputOk) outputOk = WaitBothDowWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
   if (outputOk && trailerMode) outputOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
-  FuncTestReportPreconditionCase("DOW feedback=ON; DOWWarn=0 before replay; radar systems ON", outputOk);
+  FuncTestReportPreconditionCase("左右DOW反馈均保持开启；回灌前左右DOW报警值均为0；左右雷达系统状态均正常。", outputOk);
   if (outputOk)
   {
     testStep("2. DOWL replay", "@sysvar::UDP::UdpSendDOWL=1; monitor DOW warning during replay");
@@ -5592,7 +5681,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
       return;
     }
     gDowTrailerStateFailure[0] = 0;
-    testStepPass("2. 拖车模式前置确认", "Trailer active; DOW switch and feedback remain ON, both radar systems remain ON, and DOWWarn(L/R)=0");
+    testStepPass("2. 拖车模式前置确认", "拖车模式已激活；DOW开关及左右反馈保持开启，左右雷达系统保持正常，左右DOW报警值均为0");
   }
 
   testStep("3. DOWL回灌触发", "@sysvar::UDP::UdpSendDOWL=1.");
@@ -5602,7 +5691,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
   if ((expectedAlarmLevel != 0) && !trailerMode)
   {
     snprintf(expectation, elcount(expectation),
-             "DOWL replay RLCR_1_DOWWarn=%ld",
+             "期望结果：DOWL回灌期间RLCR_1_DOWWarn=%ld（触发预警）",
              expectedAlarmLevel);
     gReplayDowAlarmLevel = expectedAlarmLevel;
     outputOk = FuncTestVerifyReplayAlarmUntilReplayDone(kReplayDOWL);
@@ -5612,12 +5701,12 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     if (trailerMode)
     {
       snprintf(expectation, elcount(expectation),
-               "Trailer mode: DOWWarn(L/R)=0 throughout replay; DOW switch/feedback and both SysSt remain ON");
+               "期望结果：拖车模式下回灌期间左右DOW报警值始终为0；DOW开关及左右反馈、雷达系统状态保持开启");
     }
     else
     {
       snprintf(expectation, elcount(expectation),
-               "DOWL replay RLCR_1_DOWWarn remains 0 (no alarm)");
+               "期望结果：DOWL回灌期间RLCR_1_DOWWarn保持为0（无报警）");
     }
     outputOk = FuncTestMonitorDowlNoAlarmUntilReplayDone(trailerMode);
   }
@@ -5626,15 +5715,15 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
   {
     if (trailerMode)
     {
-      testStepPass("4. DOW trailer suppression", expectation);
+      testStepPass("4. 拖车模式抑制判定", "%s；实际结果：报警未触发，DOW开关及左右反馈、雷达系统状态保持开启", expectation);
     }
     else if ((expectedAlarmLevel != 0) && (strlen(gReplayAlarmSignal) > 0))
     {
-      testStepPass("4. DOW alarm check", "Expected alarm observed: %s", gReplayAlarmSignal);
+      testStepPass("4. DOW报警判定", "%s；实际结果：已观测到期望报警：%s", expectation, gReplayAlarmSignal);
     }
     else
     {
-      testStepPass("4. DOW alarm check", expectation);
+      testStepPass("4. DOW报警判定", "%s；实际结果：符合期望，未检测到报警", expectation);
     }
   }
   else
@@ -5642,7 +5731,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     if (trailerMode && (strlen(gDowTrailerStateFailure) > 0))
     {
       snprintf(actualStatus, elcount(actualStatus),
-               "%s; state failure: %s; DOWWarn(L/R)=%ld/%ld",
+               "%s；实际结果：状态异常：%s；左右DOW报警值=%ld/%ld",
                expectation,
                gDowTrailerStateFailure,
                FuncTestGetLeftDowWarn(),
@@ -5651,21 +5740,21 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     else if (trailerMode && (strlen(gReplayAlarmSignal) > 0))
     {
       snprintf(actualStatus, elcount(actualStatus),
-               "%s; unexpected alarm: %s",
+               "%s；实际结果：检测到不应触发的报警：%s",
                expectation,
                gReplayAlarmSignal);
     }
     else if (gReplayAlarmInterrupted)
     {
       snprintf(actualStatus, elcount(actualStatus),
-               "%s; replay alarm interrupted: %s",
+               "%s；实际结果：报警中断：%s",
                expectation,
                gReplayAlarmInterruptionSignal);
     }
     else if (strlen(gReplayAlarmSignal) > 0)
     {
       snprintf(actualStatus, elcount(actualStatus),
-               "%s; observed: %s",
+               "%s；实际结果：%s",
                expectation,
                gReplayAlarmSignal);
     }
@@ -5673,11 +5762,11 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     {
       FuncTestBuildReplayAlarmStatus(kReplayDOWL, observedStatus);
       snprintf(actualStatus, elcount(actualStatus),
-               "%s; observed: %s",
+               "%s；实际结果：%s",
                expectation,
                observedStatus);
     }
-    testStepFail("4. DOW alarm check", actualStatus);
+    testStepFail("4. DOW报警判定", actualStatus);
   }
 
   FuncTestReportSignalSnapshot("4.1 DOWL判定后信号快照");
@@ -5764,6 +5853,7 @@ long FuncTestWaitDowOnlyStandby(long timeoutMs)
         (FuncTestGetLeftBsdFeedback() != BSD_FUNC_ON) &&
         (FuncTestGetRightBsdFeedback() != BSD_FUNC_ON) &&
         (FuncTestGetLeftDowFeedback() == DOW_FUNC_ON) &&
+        (FuncTestGetRightDowFeedback() == DOW_FUNC_ON) &&
         (FuncTestGetLeftRcwFeedback() == RCW_FUNC_OFF) &&
         (FuncTestGetRightRcwFeedback() == RCW_FUNC_OFF) &&
         (FuncTestGetLeftRctaRctbFeedback() == 0) &&
@@ -5796,8 +5886,9 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
   long useDowArmingSequence;
   long previousSuppressVehicleSpeed;
   char initialCondition[512];
-  char testCondition[512];
+  char testCondition[1024];
   char standbyStatus[512];
+  char dowFeedbackExpected[64];
 
   FuncTestSetBilingualCaseTitle(caseId, title);
   SetTrailerConnectSts(0);
@@ -5849,9 +5940,10 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
     SetEspRctbDecActive(0);
     standbyOk = FuncTestWaitDowOnlyStandby(BSD_PRECOND_WAIT_MS);
     snprintf(standbyStatus, elcount(standbyStatus),
-             "BSD(L/R)=%d/%d; DOW=%d; RCW(L/R)=%d/%d; RCTA/RCTB(L/R)=%d/%d",
+             "BSD(L/R)=%d/%d; DOW(L/R)=%d/%d; RCW(L/R)=%d/%d; RCTA/RCTB(L/R)=%d/%d",
              FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
-             FuncTestGetLeftDowFeedback(), FuncTestGetLeftRcwFeedback(),
+             FuncTestGetLeftDowFeedback(), FuncTestGetRightDowFeedback(),
+             FuncTestGetLeftRcwFeedback(),
              FuncTestGetRightRcwFeedback(), FuncTestGetLeftRctaRctbFeedback(),
              FuncTestGetRightRctaRctbFeedback());
     if (standbyOk)
@@ -5942,9 +6034,37 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
   }
   if (!scenarioOk)
   {
-    testStepFail("2.3 DOW real-CAN precondition",
-                 "Vehicle inputs, DOW switch/feedback, radar system state, or trailer state did not stabilize within %ld ms; DOWL not triggered",
-                 BSD_PRECOND_WAIT_MS);
+    if (dowSwitchOn)
+    {
+      snprintf(dowFeedbackExpected, elcount(dowFeedbackExpected),
+               "左右均应开启(%d)", DOW_FUNC_ON);
+    }
+    else
+    {
+      snprintf(dowFeedbackExpected, elcount(dowFeedbackExpected),
+               "左右均不得为开启(%d)", DOW_FUNC_ON);
+    }
+    FuncTestReportSignalSnapshot("2.3 前置失败信号快照");
+    snprintf(testCondition, elcount(testCondition),
+             "期望结果：点火状态=%d，设防状态=%d，档位=%d，车速=%.1f，主驾门状态=%d，其余车门关闭，门锁状态=%d，DOW车机开关=%d，DOW反馈=%s，左右雷达状态=%d/%d，拖车状态=%d。\n"
+             "实际结果：点火状态=%ld，设防状态=%ld，档位=%ld，车速(GW/CAN)=%.1f/%.1f，车门状态(主驾/副驾/副驾后门/主驾后门)=%ld/%ld/%ld/%ld，门锁状态=%ld，DOW车机开关=%ld，DOW反馈(左/右)=%ld/%ld，左右雷达状态=%ld/%ld，拖车状态=%ld。\n"
+             "拖车状态诊断：%s",
+             keySts, DISARMING_SUCCESS, gear, speedKph,
+             driverDoorSts, DOOR_LOCK, switchValue,
+             dowFeedbackExpected, BSD_SYS_ST_ON, BSD_SYS_ST_ON,
+             trailerMode ? 1 : 0,
+             FuncTestGetFuelVehPowerMode(), FuncTestGetArmingStatus(),
+             FuncTestGetActualGear(), FuncTestGetVehicleSpeedKph(),
+             FuncTestGetCanVehicleSpeedKph(), FuncTestGetDriverDoorSts(),
+             FuncTestGetPassengerDoorSts(), FuncTestGetPassengerRearDoorSts(),
+             FuncTestGetDriverRearDoorSts(), FuncTestGetDriverDoorLockSts(),
+             FuncTestGetDowSwitch(), FuncTestGetLeftDowFeedback(),
+             FuncTestGetRightDowFeedback(), FuncTestGetLeftSysSt(),
+             FuncTestGetRightSysSt(), FuncTestGetTrailerConnectSts(),
+             gDowTrailerStateFailure);
+    testStepFail("2.3 DOW真实CAN前置条件确认",
+                 "前置条件未能在%ld ms内稳定；未触发DOWL。\n%s",
+                 BSD_PRECOND_WAIT_MS, testCondition);
     CloseAllDoors();
     SetArmingStatus(ARMING_NOT_ACTIVE);
     SetBcmKeySts(KEY_ON);
@@ -5964,7 +6084,7 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
     StopToLogging();
     return;
   }
-  testStepPass("2.3 DOW real-CAN precondition", "Real-CAN target condition confirmed; starting DOWL replay");
+  testStepPass("2.3 DOW真实CAN前置条件确认", "真实CAN目标状态已确认，开始DOWL回灌");
 
   FuncTestExecuteDowlReplayCheckEx(expectedAlarmLevel, trailerMode);
 
@@ -6522,7 +6642,7 @@ testcase BSD_01030001_03_FullOpen()
 testcase BSD_01030001_04_Ajar()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030001_04_Ajar",
-                                  "IGN ON????R??????????0km/h????????Ajar??DOW????????",
+                                  "IGN ON,非R档,车速0kph,主驾门Ajar,DOW二级报警",
                                   1, KEY_ON, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0);
 }
 
@@ -6531,7 +6651,7 @@ testcase BSD_01030001_04_Ajar()
 testcase BSD_01030001_04()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030001_04",
-                                  "IGN ON????R??????????0km/h????????Full Open??DOW????????",
+                                  "IGN ON,非R档,车速0kph,主驾门Full Open,DOW二级报警",
                                   1, KEY_ON, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0);
 }
 
@@ -6552,7 +6672,7 @@ testcase BSD_01030001_05()
 testcase BSD_01030001_06_Ajar()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030001_06_Ajar",
-                                  "IGN ONR??????????0km/h,??????Ajar,DOW????????",
+                                  "IGN ON,R档,车速0kph,主驾门Ajar,DOW二级报警",
                                   1, KEY_ON, GEAR_R, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0);
 }
 
@@ -6561,7 +6681,7 @@ testcase BSD_01030001_06_Ajar()
 testcase BSD_01030001_06()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030001_06",
-                                  "IGN ON??R??????????0km/h????????Full Open??DOW????????",
+                                  "IGN ON,R档,车速0kph,主驾门Full Open,DOW二级报警",
                                   1, KEY_ON, GEAR_R, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0);
 }
 
@@ -6611,7 +6731,7 @@ testcase BSD_01030002_03()
 testcase BSD_01030002_04()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030002_04",
-                                  "IGN ON????R??????????0km/h??DOW??????",
+                                  "IGN ON,非R档,车速0kph,DOW不工作",
                                   0, KEY_ON, GEAR_D, 0.0, DOOR_CLOSED, 0, 0, 0);
 }
 
@@ -6622,7 +6742,7 @@ testcase BSD_01030002_05()
 {
   // 本case要求车速保持BSD_SPEED_KPH，通过suppressVehicleSpeed=1抑制UDP车速回灌，结束后由函数恢复。
   FuncTestRunDowDowlConditionCase("BSD_01030002_05",
-                                  "IGN ON????R????????????0km/h,DOW??????",
+                                  "IGN ON,非R档,车速15kph,DOW不工作",
                                   0, KEY_ON, GEAR_D, BSD_SPEED_KPH, DOOR_CLOSED, 0, 1, 0);
 }
 
@@ -6632,7 +6752,7 @@ testcase BSD_01030002_05()
 testcase BSD_01030002_06()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030002_06",
-                                  "IGN ON??R??????????????????????0km/h??DOW??????",
+                                  "IGN ON,R档,主驾门全开,车速0kph,DOW不工作",
                                   0, KEY_ON, GEAR_R, 0.0, DOOR_FULL_OPEN, 0, 0, 0);
 }
 
@@ -7560,60 +7680,60 @@ testcase FuncTest_Session_Stop()
   StopToLogging();
 }
 
-// DOW trailer-mode positive-alarm suppression variants.
+// 拖车模式下DOW报警抑制场景。
 testcase BSD_01030001_02_Ajar_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_02_Ajar_T", "Trailer mode, DOW Ajar alarm suppressed", 1, KEY_OFF, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_02_Ajar_T", "拖车模式，DOW车门未关严报警受抑制；开关和系统保持开启", 1, KEY_OFF, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_02_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_02_T", "Trailer mode, DOW Full Open alarm suppressed", 1, KEY_OFF, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_02_T", "拖车模式，DOW车门全开报警受抑制；开关和系统保持开启", 1, KEY_OFF, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_03_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_03_T", "Trailer mode, IGN ACC DOW alarm suppressed", 1, KEY_ACC, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_03_T", "拖车模式，ACC挡下DOW车门未关严报警受抑制；开关和系统保持开启", 1, KEY_ACC, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_03_FullOpen_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_03_FullOpen_T", "Trailer mode, IGN ACC DOW Full Open alarm suppressed", 1, KEY_ACC, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_03_FullOpen_T", "拖车模式，ACC挡下DOW车门全开报警受抑制；开关和系统保持开启", 1, KEY_ACC, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_04_Ajar_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_04_Ajar_T", "Trailer mode, IGN ON DOW Ajar alarm suppressed", 1, KEY_ON, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_04_Ajar_T", "拖车模式，ON挡下DOW车门未关严报警受抑制；开关和系统保持开启", 1, KEY_ON, GEAR_D, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_04_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_04_T", "Trailer mode, IGN ON DOW Full Open alarm suppressed", 1, KEY_ON, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_04_T", "拖车模式，ON挡下DOW车门全开报警受抑制；开关和系统保持开启", 1, KEY_ON, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_06_Ajar_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_06_Ajar_T", "Trailer mode, reverse-gear DOW Ajar alarm suppressed", 1, KEY_ON, GEAR_R, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_06_Ajar_T", "拖车模式，倒挡时DOW车门未关严报警受抑制；开关和系统保持开启", 1, KEY_ON, GEAR_R, 0.0, DOOR_AJAR, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030001_06_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_06_T", "Trailer mode, reverse-gear DOW Full Open alarm suppressed", 1, KEY_ON, GEAR_R, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030001_06_T", "拖车模式，倒挡时DOW车门全开报警受抑制；开关和系统保持开启", 1, KEY_ON, GEAR_R, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 0, 0, 1);
 }
 
 testcase BSD_01030003_01_T()
 {
-  FuncTestRunDowArmingCaseEx("BSD_01030003_01_T", "Trailer mode, DOW unarmed alarm suppressed", ARMING_NOT_ACTIVE, ARMING_NOT_ACTIVE, 1, 1);
+  FuncTestRunDowArmingCaseEx("BSD_01030003_01_T", "拖车模式，未设防时DOW报警受抑制；开关和系统保持开启", ARMING_NOT_ACTIVE, ARMING_NOT_ACTIVE, 1, 1);
 }
 
 testcase BSD_01030006_T()
 {
-  FuncTestRunDowReverseDoorCaseEx("BSD_01030006_T", "Trailer mode, reverse-gear DOW alarm suppressed", 1);
+  FuncTestRunDowReverseDoorCaseEx("BSD_01030006_T", "拖车模式，倒挡时DOW报警受抑制；开关和系统保持开启", 1);
 }
 
 testcase BSD_01030008_T()
 {
-  FuncTestRunDowDowlConditionCaseEx("BSD_01030008_T", "Trailer mode, DOW alarm suppressed with other features standby", 1, KEY_ACC, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 1, 1, 1);
+  FuncTestRunDowDowlConditionCaseEx("BSD_01030008_T", "拖车模式，其他功能待机时DOW报警受抑制；开关和系统保持开启", 1, KEY_ACC, GEAR_D, 0.0, DOOR_FULL_OPEN, DOW_WARN_LEVEL_2, 1, 1, 1);
 }
 // Trailer-mode suppression variants for positive alarm scenarios.
 testcase BSD_01030007_02_T()

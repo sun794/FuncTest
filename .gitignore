@@ -1,11 +1,18 @@
-# 新建 .gitignore 写入过滤规则
-@'
-# CANoe 临时产物
+# Local CANoe workspace state
+/FuncTest.tse
+/FuncTest.sttse
+
+# CANoe backup files
 *.bak
-*.vxt
-*.sttse
-*.tse
-*.html
-*.xml
-ReportAndLog/
-'@ | Out-File .gitignore -Encoding utf8
+
+# Generated test-module reports
+/TestModule/FuncTest_TestModule.xml
+/TestModule/FuncTest_TestModule_report.xml
+/TestModule/FuncTest_TestModule_report.html
+
+# Runtime logs and local build/cache output
+/ReportAndLog/
+build/
+dist/
+__pycache__/
+*.py[cod]

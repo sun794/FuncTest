@@ -8,14 +8,13 @@ variables
   char gCurrentCaseId[500];
 }
 
-// 函数作用：记录当前用例标题，作为BLF文件名使用。
-// 关键结果：标题中的Windows非法文件名字符统一替换为下划线，其余文字保持与测试树标题一致。
-void SetCurrentCaseId(char caseTitle[])
+// 函数作用：组合用例编号和标题说明，作为BLF文件名使用。
+// 关键结果：标题中的Windows非法文件名字符统一替换为下划线。
+void SetCurrentCaseId(char caseId[], char caseTitle[])
 {
   long index;
 
-  strncpy(gCurrentCaseId, caseTitle, elcount(gCurrentCaseId) - 1);
-  gCurrentCaseId[elcount(gCurrentCaseId) - 1] = 0;
+  snprintf(gCurrentCaseId, elcount(gCurrentCaseId), "%s_%s", caseId, caseTitle);
 
   for (index = 0; gCurrentCaseId[index] != 0; index++)
   {
@@ -30,7 +29,7 @@ void SetCurrentCaseId(char caseTitle[])
   }
 }
 
-// 函数作用：按当前测试用例标题创建独立BLF文件，并把该BLF挂接到HTML报告。
+// 函数作用：按用例编号和标题说明创建独立BLF文件，并把该BLF挂接到HTML报告。
 // 执行时机：每条用例开始时调用，先停止上一条日志，再开始本条用例的CAN报文记录。
 // 关键结果：日志路径与HTML中的Log外链保持一致，便于根据用例编号回看原始报文。
 void loggingStart()
@@ -40,7 +39,7 @@ void loggingStart()
 // 每条用例开始前先关闭上一条日志，避免不同用例的CAN报文写入同一个BLF。
   stopLogging(LoggingBLockName);
   snprintf(logFile, elCount(logFile),
-           "Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\%s.blf",
+           "Code\\FuncTest\\ReportAndLog\\%s\\LogFiles\\LogFile_%s.blf",
            TimeString,
            gCurrentCaseId);
 // 标题中的Windows非法文件名字符已在SetCurrentCaseId中替换，保证日志路径可创建。
@@ -49,7 +48,7 @@ void loggingStart()
 
   snprintf(reflogfilename,
            elCount(reflogfilename),
-           ".\\LogFiles\\%s.blf",
+           ".\\LogFiles\\LogFile_%s.blf",
            gCurrentCaseId);
 // 外链只负责把HTML报告跳转到同一用例的BLF，不参与测试结果判定。
   testReportAddExternalRef("url", "Log", reflogfilename);
@@ -64,7 +63,7 @@ void loggingStop()
   stopLogging(LoggingBLockName);
 }
 
-// 函数作用：启动当前用例的独立日志，文件名取自SetCurrentCaseId记录的用例标题。
+// 函数作用：启动当前用例的独立日志，文件名包含用例编号和标题说明。
 // 关键结果：后续回灌、信号判定和环境恢复动作都会写入当前用例BLF。
 void StartToLogging()
 {
