@@ -36,7 +36,7 @@
         <capltestcase name="BSD_01030001_05" title="IGN ON，非R档且车速大于0，DOW不报警（BSD_01030001_05）"/>
         <capltestcase name="BSD_01030001_06_Ajar" title="IGN ON，R档且车速为0，主驾门Ajar(1)，DOW二级报警（BSD_01030001_06_Ajar）"/>
         <capltestcase name="BSD_01030001_06" title="IGN ON，R档、主驾门Full Open(2)且车速为0，DOW二级报警（BSD_01030001_06）"/>
-        <capltestcase name="BSD_01030001_07" title="IGN ON，R档，DOW不报警（BSD_01030001_07）"/>
+        <capltestcase name="BSD_01030001_07" title="IGN ON，R档，DOW触发一级报警（BSD_01030001_07）"/>
       </testgroup>
       <testgroup title="整车设防-->解防，DOW开关关闭，DOW全场景不报警（BSD_01030002）">
         <capltestcase name="BSD_01030002_01" title="IGN OFF，无开门信号，DOW不报警（BSD_01030002_01）"/>
@@ -57,30 +57,54 @@
         <capltestcase name="BSD_01030005_01" title="IGN OFF，车辆设防，DOW不报警（BSD_01030005_01）"/>
       </testgroup>
       <capltestcase name="BSD_01030006" title="倒挡且车门开启，DOW二级报警（BSD_01030006）"/>
-      <testgroup title="车辆R档、无车门开启，DOW不报警，RCTA报警/不报警场景（BSD_01030007）">
-        <capltestcase name="BSD_01030007_01" title="所有车门未开启，DOW不报警，RCTA功能激活（无目标不报警）（BSD_01030007_01）"/>
-        <capltestcase name="BSD_01030007_02" title="有目标，DOW不报警，RCTA报警（BSD_01030007_02）"/>
-        <capltestcase name="BSD_01030007_02_T" title="拖车模式，有目标时RCTA不报警（开关保持ON）"/>
+      <testgroup title="R档、四门关闭，RCTA正向车速范围1-20km/h（含边界），目标触发及拖车抑制场景（BSD_01030007）">
+        <capltestcase name="BSD_01030007_01" title="车辆R档、车速14km/h、四门关闭，无目标时RCTA不报警"/>
+        <capltestcase name="BSD_01030007_02" title="车辆R档，所有车门未开启,有目标时DOW不报警,RCTA正常报警"/>
+        <capltestcase name="BSD_01030007_02_T" title="拖车模式，R档、车速14km/h，有目标时RCTA不报警"/>
       </testgroup>
       <capltestcase name="BSD_01030008" title="IGN-ACC，DOW待机，BSD/LCA、RCW、RCTA/RCTB不激活（BSD_01030008）"/>
       <capltestcase name="BSD_01030009" title="点火开启，BSD 系统功能自检（BSD_01030009）"/>
       <capltestcase name="BSD_01030010" title="点火开启，系统功能开关开启与关闭（BSD/LCA/RCTA，BSD_01030010）"/>
-      <testgroup title="IGN-ON&amp;R档，RCTA报警/不报警场景（BSD_01030011）">
-        <capltestcase name="BSD_01030011_01" title="挂入R档，车速&lt;15km/h，RCTA报警（DOW不报警）（BSD_01030011_01）"/>
-        <capltestcase name="BSD_01030011_01_T" title="拖车模式，原RCTA报警工况不报警（开关保持ON）"/>
-        <capltestcase name="BSD_01030011_02" title="挂入R档，车速&lt;15km/h，有车门开启，RCTA不报警（BSD_01030011_02）"/>
-        <capltestcase name="BSD_01030011_03" title="挂入R档，车速=15km/h，RCTA不报警（BSD_01030011_03）"/>
-        <capltestcase name="BSD_01030011_04" title="开启拖车模式，RCTA不报警（BSD_01030011_04）"/>
-        <capltestcase name="BSD_01030011_05" title="退出R档，RCTA不报警（BSD_01030011_05）"/>
+      <testgroup title="点火开启、R档，RCTA正向报警车速范围1-20km/h（含边界）及抑制场景（BSD_01030011）">
+        <capltestcase name="BSD_01030011_01" title="挂入R档，车速=14km/h，RCTA报警（DOW不报警）"/>
+        <capltestcase name="BSD_01030011_01_T" title="拖车模式，原RCTA报警工况不报警"/>
+        <capltestcase name="BSD_01030011_02" title="挂入R档,车速=15km/h,有车门开启，RCTA功能待机"/>
+        <capltestcase name="BSD_01030011_03" title="R档、车速25km/h（高于20km/h上限），RCTA不报警"/>
+        <capltestcase name="BSD_01030011_04" title="R档、车速14km/h，开启拖车模式，RCTA不报警"/>
+        <capltestcase name="BSD_01030011_05" title="车速14km/h，退出R档，RCTA不报警"/>
+        <capltestcase name="BSD_01030011_06" title="R档，0.9km/h（低于RCTA车速下限），RCTA不报警"/>
+        <capltestcase name="BSD_01030011_07" title="R档，1km/h（RCTA车速下限），RCTA报警"/>
+        <capltestcase name="BSD_01030011_08" title="R档，1.1km/h（RCTA车速下限内侧），RCTA报警"/>
+        <capltestcase name="BSD_01030011_09" title="R档，19.9km/h（RCTA车速上限内侧），RCTA报警"/>
+        <capltestcase name="BSD_01030011_10" title="R档，20km/h（RCTA车速上限），RCTA报警"/>
+        <capltestcase name="BSD_01030011_11" title="R档，20.1km/h（高于RCTA车速上限），RCTA不报警"/>
       </testgroup>
       <testgroup title="IGN-ON&amp;R档，RCTB报警/不报警场景（BSD_01030012）">
-        <capltestcase name="BSD_01030012_01" title="挂入R档，0&lt;车速&lt;15km/h，左右RCTB同时报警（BSD_01030012_01）"/>
+        <capltestcase name="BSD_01030012_01" title="RCTAL触发，左侧RCTBWarn/Req=1，右侧RCTBWarn/Req=0"/>
         <capltestcase name="BSD_01030012_01_T" title="拖车模式，原RCTB报警工况Warn和Req均为0（开关保持ON）"/>
-        <capltestcase name="BSD_01030012_02" title="挂入R档，车速&gt;=15km/h，RCTB不报警（BSD_01030012_02）"/>
-        <capltestcase name="BSD_01030012_03" title="挂入R档，0&lt;车速&lt;15km/h，有车门开启，RCTB不报警（BSD_01030012_03）"/>
-        <capltestcase name="BSD_01030012_04" title="挂入R档，0&lt;车速&lt;15km/h，轮速方向不满足，RCTB不报警（BSD_01030012_04）"/>
-        <capltestcase name="BSD_01030012_05" title="开启拖车模式，RCTB不报警（BSD_01030012_05）"/>
-        <capltestcase name="BSD_01030012_06" title="退出R档，RCTB不报警（BSD_01030012_06）"/>
+        <capltestcase name="BSD_01030012_02" title="挂入R档，车速20.0625km/h，高于上限一个信号步长，RCTB不报警（BSD_01030012_02）"/>
+        <capltestcase name="BSD_01030012_03" title="R档，车速5km/h（处于1至20km/h有效范围内），主驾门开启，RCTB不报警（BSD_01030012_03）"/>
+        <capltestcase name="BSD_01030012_04" title="R档，车速5km/h（处于1至20km/h有效范围内），轮速方向不满足，RCTB不报警（BSD_01030012_04）"/>
+        <capltestcase name="BSD_01030012_05" title="R档、车速10km/h，开启拖车模式，RCTB不报警（BSD_01030012_05）"/>
+        <capltestcase name="BSD_01030012_06" title="车速10km/h，退出R档，RCTB不报警（BSD_01030012_06）"/>
+        <capltestcase name="BSD_01030012_07" title="R档，车速0.9375km/h，低于下限一个信号步长，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_08" title="R档，车速1.0km/h，达到下限，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_09" title="R档，车速1.0625km/h，处于下限内侧一个信号步长，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_10" title="R档，车速19.9375km/h，处于上限内侧一个信号步长，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_11" title="R档，车速20.0km/h，达到上限，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_12" title="油门踏板84.9%，低于85%阈值，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_13" title="油门踏板85.0%，达到阈值，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_14" title="油门踏板85.1%，高于阈值，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_15" title="方向盘角+269.9375度，低于阈值一个信号步长，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_16" title="方向盘角+270度，达到阈值，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_17" title="方向盘角+270.0625度，高于阈值一个信号步长，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_18" title="方向盘角-269.9375度，绝对值低于阈值一个信号步长，RCTB报警并制动"/>
+        <capltestcase name="BSD_01030012_19" title="方向盘角-270度，绝对值达到阈值，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_20" title="方向盘角-270.0625度，绝对值高于阈值一个信号步长，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_21" title="副驾门开启，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_22" title="副驾侧后门开启，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_23" title="主驾侧后门开启，RCTB不报警"/>
+        <capltestcase name="BSD_01030012_24" title="前机盖开启，RCTB不报警"/>
       </testgroup>
       <testgroup title="IGN-ON&amp;V≥15km/h，非R档，BSD/LCA一级/二级报警、不报警、状态确认场景（BSD_01030013）">
         <capltestcase name="BSD_01030013_01" title="挂入R档，BSD/LCA待机，不报警（BSD_01030013_01）"/>
@@ -103,20 +127,22 @@
         <capltestcase name="BSD_01030013_09" title="车速降低至9km/h，BSD/LCA激活，不报警（BSD_01030013_09）"/>
         <capltestcase name="BSD_01030013_10" title="车速降低至5km/h，BSD/LCA激活，不报警（BSD_01030013_10）"/>
         <capltestcase name="BSD_01030013_11" title="车速降低至0km/h，BSD/LCA激活，不报警（BSD_01030013_11）"/>
+        <capltestcase name="BSD_01030013_12" title="车速升至250km/h，BSD一级报警（BSD_01030013_12）"/>
       </testgroup>
-      <testgroup title="IGN-ON&amp;V≥15km/h，非R档，RCW报警/不报警/状态确认场景（BSD_01030014）">
-        <capltestcase name="BSD_01030014_01" title="挂入R档，RCW待机，不报警（BSD_01030014_01）"/>
-        <capltestcase name="BSD_01030014_02" title="开启拖车模式，RCW不激活，不报警（BSD_01030014_02）"/>
+      <testgroup title="RCW触发条件边界与逆向验证（D档、车速≥15km/h、拖车模式关闭）">
+        <capltestcase name="BSD_01030014_01" title="R档，车速15.0000km/h，拖车模式关闭，RCW不报警（档位逆向）"/>
+        <capltestcase name="BSD_01030014_02" title="D档，车速15.0000km/h，拖车模式开启，RCW不报警（拖车逆向）"/>
         <capltestcase name="BSD_01030014_03" title="IGN-ON，非R档，车速为0km/h，RCW不激活，不报警（BSD_01030014_03）"/>
-        <capltestcase name="BSD_01030014_04" title="车速由0增加至5km/h，RCW不激活，不报警（BSD_01030014_04）"/>
-        <capltestcase name="BSD_01030014_05" title="车速增加至15km/h，RCW激活，C2报警（BSD_01030014_05）"/>
+        <capltestcase name="BSD_01030014_04" title="D档，车速14.9375km/h，低于触发阈值一个信号步长，RCW不报警"/>
+        <capltestcase name="BSD_01030014_05" title="D档，车速15.0000km/h，达到触发阈值，RCW报警（C2）"/>
         <capltestcase name="BSD_01030014_05_T" title="拖车模式，RCW车速报警工况不报警（开关保持ON）"/>
         <capltestcase name="BSD_01030014_06" title="车速增加至15km/h，开启左转向灯，RCW激活，C2报警（BSD_01030014_06）"/>
         <capltestcase name="BSD_01030014_06_T" title="拖车模式，RCW转向灯报警工况不报警（开关保持ON）"/>
-        <!-- 当前DBC未提供可写入的真实双闪灯输入，因此BSD_01030014_07未注册为可执行用例。 -->
+        <capltestcase name="BSD_01030014_07" title="车速升至15km/h，左右转向灯同时闪烁，RCW激活，C2报警（BSD_01030014_07）"/>
 
         <capltestcase name="BSD_01030014_09" title="车速降低至小于10km/h，RCW不激活，不报警（BSD_01030014_09）"/>
         <capltestcase name="BSD_01030014_10" title="车速降低至0km/h，RCW不激活，不报警（BSD_01030014_10）"/>
+        <capltestcase name="BSD_01030014_11" title="D档，车速15.0625km/h，高于触发阈值一个信号步长，RCW报警（C2）"/>
       </testgroup>
       <testgroup title="拖车模式下正向报警工况的DOW报警抑制">
         <capltestcase name="BSD_01030001_02_Ajar_T" title="拖车模式，DOW车门未关严报警受抑制；开关和系统保持开启"/>

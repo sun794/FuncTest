@@ -40,13 +40,13 @@ variables
   const long kReplayRCTAR = 8;
   const long kReplayRCTBL = 9;
   const long kReplayRCTBR = 10;
-  // 组合回灌类型：用于双侧、任一侧或统一入口的联合判定。
+  // 组合回灌类型：用于双侧、单侧或统一入口的联合判定。
   const long kReplayBsdBoth = 11;
   const long kReplayDowBoth = 12;
   const long kReplayRcwBoth = 13;
   const long kReplayRctaBoth = 14;
   const long kReplayBsdAny = 15;
-  const long kReplayRctbBoth = 16;  // RCTB统一入口对应的左右联合报警/制动判定场景
+  const long kReplayRctbLeftOnly = 16;  // RCTB制动回灌：仅判定左侧Warn/Req
   const long kReplayPreStartDelayMs = 3000;  // 目标反馈稳定后，回灌触发前等待时间
   // DOW设防/解防状态切换后的稳定保持时间，避免状态尚未稳定就开始判定。
   const long kDowArmingTransitionHoldMs = 500;  // DOW点火与设防状态切换后的最小保持时间
@@ -56,7 +56,7 @@ variables
   const int kAlarmRcw = 3;
   const int kAlarmRcta = 4;
   const int kAlarmRctb = 5;
-  const int kTrailerSysSt = 3;
+  const int kBsdSysStFault = 3;
   // 功能开关编号：用于统一的开关设置/验证流程。
   const long kSwitchBsd = 1;
   const long kSwitchDow = 2;
@@ -71,6 +71,12 @@ variables
   const int kRctaFunctionHighSpeed = 3;
   const int kRctaFunctionTrailer = 4;
   const int kRctaFunctionLeaveReverse = 5;
+  const int kRctaFunctionSpeedBelowMin = 6;
+  const int kRctaFunctionSpeedMin = 7;
+  const int kRctaFunctionSpeedMinInside = 8;
+  const int kRctaFunctionSpeedMaxInside = 9;
+  const int kRctaFunctionSpeedMax = 10;
+  const int kRctaFunctionSpeedAboveMax = 11;
   // RCTB场景编号：用于激活、待机、拖车、轮速方向等场景。
   const int kRctbFunctionActive = 1;
   const int kRctbFunctionHighSpeed = 2;
@@ -79,8 +85,26 @@ variables
   const int kRctbFunctionTrailer = 5;
   const int kRctbFunctionLeaveReverse = 6;
   const int kRctbFunctionActiveTrailer = 7;
-  // RCTB报警期望值：右侧RCTB报警信号为1时表示报警已激活。
-  const int kRrcrRctbWarnOn = 1;       // BSD_01030012_01期望RCTB报警
+  const int kRctbFunctionSpeedBelowMin = 8;
+  const int kRctbFunctionSpeedMin = 9;
+  const int kRctbFunctionSpeedMinInside = 10;
+  const int kRctbFunctionSpeedMaxInside = 11;
+  const int kRctbFunctionSpeedMax = 12;
+  const int kRctbFunctionGasPedalBelow = 13;
+  const int kRctbFunctionGasPedalAt = 14;
+  const int kRctbFunctionGasPedalAbove = 15;
+  const int kRctbFunctionSteeringPosBelow = 16;
+  const int kRctbFunctionSteeringPosAt = 17;
+  const int kRctbFunctionSteeringPosAbove = 18;
+  const int kRctbFunctionSteeringNegBelow = 19;
+  const int kRctbFunctionSteeringNegAt = 20;
+  const int kRctbFunctionSteeringNegAbove = 21;
+  const int kRctbFunctionPassengerDoorOpen = 22;
+  const int kRctbFunctionPassengerRearDoorOpen = 23;
+  const int kRctbFunctionDriverRearDoorOpen = 24;
+  const int kRctbFunctionHoodOpen = 25;
+  // RCTB单侧报警期望：左侧输出激活，右侧Warn保持为0。
+  const int kRrcrRctbWarnOff = 0;
   // BSD/LCA场景编号：倒挡、拖车和不同车速区间的功能状态测试。
   const int kBsdLcaFunctionReverseGear = 1;
   const int kBsdLcaFunctionTrailer = 2;
@@ -97,16 +121,18 @@ variables
   const int kBsdLcaFunctionSpeed15Level2 = 12;  // 15 km/h + 左转向灯Active，BSD二级报警
   const int kBsdLcaFunctionSpeed16Level2 = 13;  // 16 km/h + 左转向灯Active，BSD二级报警
   const int kBsdLcaFunctionSpeedDown10Level2 = 14;  // 16降至10 km/h + 左转向灯Active，BSD二级报警
+  const int kBsdLcaFunctionSpeed250 = 15;
   // RCW场景编号：用于车速、档位、转向灯和双闪条件组合测试。
   const int kRcwFunctionReverseGear = 1;
   const int kRcwFunctionTrailer = 2;
   const int kRcwFunctionSpeed0 = 3;
-  const int kRcwFunctionSpeed5 = 4;
+  const int kRcwFunctionSpeedBelow15 = 4;
   const int kRcwFunctionSpeed15 = 5;
   const int kRcwFunctionTurnSignal = 6;
   const int kRcwFunctionHazardLight = 7;
   const int kRcwFunctionSpeedDown9 = 8;
   const int kRcwFunctionSpeedDown0 = 9;
+  const int kRcwFunctionSpeedAbove15 = 10;
 
   // DTC诊断报文：用于向左右雷达发送19 02 02等诊断请求，并解析响应。
   // 左雷达：0x743 请求x7C3 响应；右雷达x744 请求x7C4 响应。
@@ -140,6 +166,7 @@ variables
   long gReplayDowAlarmLevel;
   int gReplayDowDoorSts;
   char gDowTrailerStateFailure[256];
+  long gRctbCooldownPending = 0;
 }
 
 
@@ -241,7 +268,7 @@ void FuncTestParseDtcResponse(byte b0, byte b1, byte b2, byte b3,
 // 报文事件作用：接收左雷达0x7C3诊断响应，并交给DTC解析函数处理。
 // 关键判定：只有左雷达DTC查询处于激活状态且目标响应ID匹配时才解析该报文。
 
-on message 0x7C3
+on message CAN1.0x7C3
 {
   if (gDtcReadActive && gDtcExpectedResponse == 0x7C3)
   {
@@ -253,7 +280,7 @@ on message 0x7C3
 // 报文事件作用：接收右雷达0x7C4诊断响应，并交给DTC解析函数处理。
 // 关键判定：只有右雷达DTC查询处于激活状态且目标响应ID匹配时才解析该报文。
 
-on message 0x7C4
+on message CAN1.0x7C4
 {
   if (gDtcReadActive && gDtcExpectedResponse == 0x7C4)
   {
@@ -487,9 +514,11 @@ void FuncTestWriteReplayTrigger(long replayType, long triggerValue)
     case kReplayRCTAR:
       @sysvar::UDP::UdpSendRCTAR = triggerValue;
       break;
+    case kReplayRctbLeftOnly:
+      @sysvar::UDP::UdpSendRCTAL = triggerValue;
+      break;
     case kReplayRCTBL:
     case kReplayRCTBR:
-    case kReplayRctbBoth:
       @sysvar::UDP::UdpSendRCTBR = triggerValue;
       break;
     case kReplayBsdBoth:
@@ -617,7 +646,7 @@ void FuncTestApplyReplayPrecondition(long replayType)
 
     case kReplayRCTBL:
     case kReplayRCTBR:
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       ApplyRctbPrecondition(1, 1);
       break;
   }
@@ -675,11 +704,16 @@ void FuncTestResetCaseIsolation()
   FuncTestWriteReplayTrigger(kReplayDowBoth, 0);
   FuncTestWriteReplayTrigger(kReplayRcwBoth, 0);
   FuncTestWriteReplayTrigger(kReplayRctaBoth, 0);
+  FuncTestWriteReplayTrigger(kReplayRCTAL, 0);
   FuncTestWriteReplayTrigger(kReplayRCTBR, 0);
 
   // 恢复默认UDP车速回灌，并撤销可能由CRC故障用例遗留的ACU_3错误注入
   @sysvar::UDP::SuppressVehicleSpeed = 0;
+  @sysvar::UDP::SuppressSteeringAngle = 0;
   @sysvar::Vehicle_input::Message_CRC::ACU_3_0x21 = 0;
+  @sysvar::GW::SteeringAngle = 0.0;
+  @sysvar::GW::RctbGasPedalPosition = 0.0;
+  @sysvar::GW::RctbHoodSts = DOOR_CLOSED;
 
   // 统一车身基线：IGN OFF、D档 km/h、四门关闭且主驾门锁止、未设防、无拖车和无灯光请求
   @sysvar::Vehicle_input::BSD_Singal::BCM_KeySts = KEY_ON;
@@ -705,8 +739,9 @@ void FuncTestResetCaseIsolation()
   // RCTA/RCTB共用该命令，公共基线置0，避免RCTA用例先经过RCTB(2)再切换到RCTA(1)。
   FuncTestSetRctaRctbSwitch(0);
 
-  // RCTB相关辅助输入统一回到非触发状态，轮向恢复为有效前进方向
+  // RCTB相关辅助输入统一回到基线状态，轮向恢复为有效前进方向
   FuncTestWriteAbsActive(0);
+  FuncTestWriteCarMode(0);
   FuncTestWriteVdcActive(0);
   FuncTestWriteTcsActive(0);
   FuncTestWriteAebAvailable(0);
@@ -843,7 +878,7 @@ void FuncTestReportConditionWithVehicleSpeed(char stepName[], char condition[])
 {
   char report[1024];
   snprintf(report, elcount(report),
-           "%s\n实际车速：GW=%.1f km/h；CAN=%.1f km/h",
+           "%s\n实际车速：GW=%.4f km/h；CAN=%.4f km/h",
            condition, FuncTestGetVehicleSpeedKph(),
            FuncTestGetCanVehicleSpeedKph());
   testStep(stepName, report);
@@ -871,15 +906,15 @@ void FuncTestRecordReplayAlarmInterruption(char signalPath[], long signalValue, 
   write("[ALARM INTERRUPTION] %s", gReplayAlarmInterruptionSignal);
 }
 
-// 函数作用：记录RCTB左右报警/制动请求出现“有报警->无报警->再次报警”的时间戳和真实值。
-void FuncTestRecordRctbDualReplayInterruption()
+// 函数作用：记录RCTB左侧报警/制动请求出现“有报警->无报警->再次报警”的时间戳和真实值。
+void FuncTestRecordRctbLeftReplayInterruption()
 {
   if (gReplayAlarmInterrupted)
   {
     return;
   }
   snprintf(gReplayAlarmInterruptionSignal, elcount(gReplayAlarmInterruptionSignal),
-           "RCTB中断后恢复：RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；RLCR_2_RCTBReq=%d；RRCR_2_RCTBReq=%d；GW::Timestamp=%.6f",
+           "RCTB单侧中断后恢复：RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；RLCR_2_RCTBReq=%d；RRCR_2_RCTBReq=%d；GW::Timestamp=%.6f",
            FuncTestGetLeftRctbWarn(),
            FuncTestGetRightRctbWarn(),
            FuncTestGetLeftRctbReq(),
@@ -1024,7 +1059,7 @@ long FuncTestCheckReplayAlarmContinuity(long replayType,
       }
     }
   }
-  else if (replayType == kReplayRctbBoth)
+  else if (replayType == kReplayRctbLeftOnly)
   {
     if (holdMatched)
     {
@@ -1034,7 +1069,7 @@ long FuncTestCheckReplayAlarmContinuity(long replayType,
       }
       else if (gReplayAlarmSingleDropped)
       {
-        FuncTestRecordRctbDualReplayInterruption();
+        FuncTestRecordRctbLeftReplayInterruption();
       }
     }
   }
@@ -1150,7 +1185,8 @@ void FuncTestBuildReplayAlarmExpectation(long replayType, char expected[])
       snprintf(expected, 512, "RLCR_2_RCWWarn=2且RRCR_2_RCWWarn=2");
       break;
     case kReplayRCTAL:
-      snprintf(expected, 512, "RLCR_2_RCTAWarn=1");
+      snprintf(expected, 512,
+               "RLCR_2_RCTAWarn=1；RLCR_1_DOWWarn=0；RRCR_1_DOWWarn=0");
       break;
     case kReplayRCTAR:
       snprintf(expected, 512, "RRCR_2_RCTAWarn=1");
@@ -1164,9 +1200,9 @@ void FuncTestBuildReplayAlarmExpectation(long replayType, char expected[])
     case kReplayRCTBR:
       snprintf(expected, 512, "RRCR_2_RCTBReq=1");
       break;
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       snprintf(expected, 512,
-               "左右RCTBWarn=1且左右RCTBReq=1，四个信号同周期成立");
+               "RLCR_2_RCTBWarn=1；RRCR_2_RCTBWarn=0；RLCR_2_RCTBReq=1；RRCR_2_RCTBReq=0");
       break;
     default:
       snprintf(expected, 512, "本场景配置的目标报警条件");
@@ -1179,6 +1215,8 @@ void FuncTestBuildReplayAlarmStatus(long replayType, char status[])
 {
   long leftValue;
   long rightValue;
+  long leftDowValue;
+  long rightDowValue;
   char leftState[64];
   char rightState[64];
 
@@ -1262,10 +1300,12 @@ void FuncTestBuildReplayAlarmStatus(long replayType, char status[])
 
     case kReplayRCTAL:
       leftValue = FuncTestGetLeftRctaWarn();
+      leftDowValue = FuncTestGetLeftDowWarn();
+      rightDowValue = FuncTestGetRightDowWarn();
       FuncTestFormatAlarmState(kAlarmRcta, leftValue, leftState);
       snprintf(status, 512,
-               "RLCR_2_RCTAWarn=%d(%s)",
-               leftValue, leftState);
+               "RLCR_2_RCTAWarn=%d(%s)；RLCR_1_DOWWarn=%d；RRCR_1_DOWWarn=%d",
+               leftValue, leftState, leftDowValue, rightDowValue);
       break;
     case kReplayRCTAR:
       rightValue = FuncTestGetRightRctaWarn();
@@ -1301,9 +1341,9 @@ void FuncTestBuildReplayAlarmStatus(long replayType, char status[])
                rightValue, rightState);
       break;
 
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       snprintf(status, 512,
-               "RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；RLCR_2_RCTBReq=%d；RRCR_2_RCTBReq=%d",
+               "RLCR_2_RCTBWarn=%d(期望1)；RRCR_2_RCTBWarn=%d(期望0)；RLCR_2_RCTBReq=%d(期望1)；RRCR_2_RCTBReq=%d(期望0)",
                FuncTestGetLeftRctbWarn(),
                FuncTestGetRightRctbWarn(),
                FuncTestGetLeftRctbReq(),
@@ -1531,7 +1571,7 @@ void FuncTestBuildReplayPreconditionStatus(long replayType, char status[])
 
     case kReplayRCTBL:
     case kReplayRCTBR:
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       FuncTestFormatRctbSwitch(
         FuncTestGetRctaRctbSwitch(),
         switchText);
@@ -1601,7 +1641,7 @@ long FuncTestVerifyReplayPrecondition(long replayType)
              FuncTestWaitBothRctaRctbFeedback(kRctbSwitchWarning, BSD_PRECOND_WAIT_MS);
     case kReplayRCTBL:
     case kReplayRCTBR:
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       return VerifyRctbPreconditionOutputs(BSD_PRECOND_WAIT_MS) &&
              FuncTestWaitBothRctaRctbFeedback(kRctbSwitchWarningAndBraking, BSD_PRECOND_WAIT_MS);
   }
@@ -1693,10 +1733,11 @@ void FuncTestRecordReplayAlarmAfterReplay(long replayType,
                                 kAlarmRctb);
       break;
 
-    case kReplayRctbBoth:
+    case kReplayRctbLeftOnly:
       snprintf(gReplayAlarmSignal, elcount(gReplayAlarmSignal),
-               "RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；RLCR_2_RCTBReq=1；RRCR_2_RCTBReq=1（同周期满足）",
-               leftValue, rightValue);
+               "RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；RLCR_2_RCTBReq=%d；RRCR_2_RCTBReq=%d（期望1/0/1/0）",
+               FuncTestGetLeftRctbWarn(), FuncTestGetRightRctbWarn(),
+               FuncTestGetLeftRctbReq(), FuncTestGetRightRctbReq());
       gReplayAlarmValue = -1;
       write("[ALARM] %s", gReplayAlarmSignal);
       break;
@@ -1722,6 +1763,10 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
   long rightMatched;
   long leftValue;
   long rightValue;
+  long leftReqValue;
+  long rightReqValue;
+  long leftDowValue;
+  long rightDowValue;
   long latchedLeftValue;
   long latchedRightValue;
   float currentTimestamp;
@@ -1748,6 +1793,10 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
   {
     leftValue = 0;
     rightValue = 0;
+    leftReqValue = 0;
+    rightReqValue = 0;
+    leftDowValue = 0;
+    rightDowValue = 0;
     currentMatched = 0;
 
     switch (replayType)
@@ -1809,7 +1858,19 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
 
       case kReplayRCTAL:
         leftValue = FuncTestGetLeftRctaWarn();
+        leftDowValue = FuncTestGetLeftDowWarn();
+        rightDowValue = FuncTestGetRightDowWarn();
         currentMatched = (leftValue == RCTA_WARN_ON);
+        if (((leftDowValue != 0) || (rightDowValue != 0)) &&
+            !gReplayAlarmInterrupted)
+        {
+          gReplayAlarmInterrupted = 1;
+          snprintf(gReplayAlarmInterruptionSignal,
+                   elcount(gReplayAlarmInterruptionSignal),
+                   "RCTA正向报警期间要求左右DOWWarn持续为0；实际DOW(L/R)=%ld/%ld，GW::Timestamp=%.6f",
+                   leftDowValue, rightDowValue, @sysvar::GW::Timestamp);
+          write("[RCTA DOW FAILED] %s", gReplayAlarmInterruptionSignal);
+        }
         break;
 
       case kReplayRCTAR:
@@ -1832,13 +1893,19 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
         currentMatched = (rightValue == RCTB_REQ_ON);
         break;
 
-      case kReplayRctbBoth:
+      case kReplayRctbLeftOnly:
         leftValue = FuncTestGetLeftRctbWarn();
         rightValue = FuncTestGetRightRctbWarn();
+        leftReqValue = FuncTestGetLeftRctbReq();
+        rightReqValue = FuncTestGetRightRctbReq();
+        if ((leftReqValue != 0) || (rightReqValue != 0))
+        {
+          gRctbCooldownPending = 1;
+        }
         currentMatched = ((leftValue == 1) &&
-                          (rightValue == 1) &&
-                          (FuncTestGetLeftRctbReq() == RCTB_REQ_ON) &&
-                          (FuncTestGetRightRctbReq() == RCTB_REQ_ON));
+                          (rightValue == 0) &&
+                          (leftReqValue == RCTB_REQ_ON) &&
+                          (rightReqValue == 0));
         break;
     }
 
@@ -1991,13 +2058,24 @@ long FuncTestVerifyReplayAlarmUntilReplayDone(long replayType)
     return 0;
   }
 
+  if ((replayType == kReplayRctbLeftOnly) && gReplayAlarmSingleDropped)
+  {
+    gReplayAlarmInterrupted = 1;
+    snprintf(gReplayAlarmInterruptionSignal,
+             elcount(gReplayAlarmInterruptionSignal),
+             "RCTB单侧报警/制动掉落后未恢复；当前Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld，GW::Timestamp=%.6f",
+             leftValue, rightValue, leftReqValue, rightReqValue,
+             currentTimestamp);
+    write("[ALARM INTERRUPTION] %s", gReplayAlarmInterruptionSignal);
+    return 0;
+  }
+
   if (replayType == kReplayBsdAny)
   {
     holdMatched = (leftMatched || rightMatched);
   }
   else if ((replayType == kReplayRctaBoth) ||
-           (replayType == kReplayRcwBoth) ||
-           (replayType == kReplayRctbBoth))
+           (replayType == kReplayRcwBoth))
   {
     holdMatched = (leftMatched && rightMatched);
   }
@@ -2097,7 +2175,7 @@ void FuncTestSetBilingualCaseTitle(char caseId[], char bilingualTitle[])
   StartToLogging();
   FuncTestResetCaseIsolation();
   testStep("0.0 用例独立初始",
-           "已停止上一条UDP回灌并清零所有回灌触发、CRC故障、车速抑制、点档位/车门/门锁/拖车/灯光、功能开关及RCTB辅助输入；本条case不依赖上一条case的结束状态");
+           "已停止上一条UDP回灌并清零回灌触发、CRC故障、车速/方向盘抑制、档位/车门/门锁/拖车/灯光、功能开关及RCTB辅助输入；本条case不依赖上一条case的结束状态");
   FuncTestReportSignalSnapshot("0.0.1 用例独立初始化信号快照");
   FuncTestReportCaseOverview(caseId, bilingualTitle);
   testStep("0.1 信号数值说明",
@@ -2106,7 +2184,7 @@ void FuncTestSetBilingualCaseTitle(char caseId[], char bilingualTitle[])
            "TrailerSts=0(未连接拖车模式)、1(拖车模式开启); "
            "BSDLCWSettingSt/DOWSettingSt/RCWSettingSt=1(开启)、2(关闭); "
            "RCTARCTBWarnType=0(关闭)、1(仅预警)、2(预警+制动); "
-           "SysSt=1(正常)、3(系统故障；拖车模式下为正常抑制状态); "
+           "SysSt=1(正常)、3(系统故障；启用拖车模式的用例按3核对); "
            "BSDLCWONOFFSts/DOWONOFFSts/RCWONOFFSts=1(关闭)、2(开启); "
            "RCTARCTBONOFFSts=0(关闭)、1(仅预警)、2(预警+制动); "
            "DOWWarn=0(无报警)、1(一级报警)、2(二级报警); "
@@ -2122,23 +2200,14 @@ void FuncTestSetBilingualCaseTitle(char caseId[], char bilingualTitle[])
 // 快照中的系统状态值转为报告可读文字
 // ============================================================================
 // 函数作用：将输入信号或状态数值转换为报告中的可读文字。
-void FuncTestFormatSnapshotSystemState(int value, int trailerSts, char text[])
+void FuncTestFormatSnapshotSystemState(int value, char text[])
 {
   switch (value)
   {
     case 0: snprintf(text, 64, "OFF"); break;
     case 1: snprintf(text, 64, "ON"); break;
     case 2: snprintf(text, 64, "临时故障"); break;
-    case 3:
-      if (trailerSts == 1)
-      {
-        snprintf(text, 64, "拖车模式正常(功能受抑制)");
-      }
-      else
-      {
-        snprintf(text, 64, "系统故障");
-      }
-      break;
+    case 3: snprintf(text, 64, "系统故障"); break;
     default: snprintf(text, 64, "未知"); break;
   }
 }
@@ -2215,8 +2284,8 @@ void FuncTestReportSignalSnapshot(char stepName[])
   rightRcwFunctionSt = FuncTestGetRightRcwFeedback();
   leftRctbFunctionSt = FuncTestGetLeftRctaRctbFeedback();
   rightRctbFunctionSt = FuncTestGetRightRctaRctbFeedback();
-  FuncTestFormatSnapshotSystemState(leftSysSt, trailerSts, leftSysText);
-  FuncTestFormatSnapshotSystemState(rightSysSt, trailerSts, rightSysText);
+  FuncTestFormatSnapshotSystemState(leftSysSt, leftSysText);
+  FuncTestFormatSnapshotSystemState(rightSysSt, rightSysText);
   FuncTestFormatSnapshotBsdFeedback(leftBsdFeedbackSt, leftBsdFeedbackText);
   FuncTestFormatSnapshotBsdFeedback(rightBsdFeedbackSt, rightBsdFeedbackText);
   FuncTestFormatSnapshotBsdFeedback(leftDowFunctionSt, leftDowFunctionText);
@@ -2246,6 +2315,23 @@ void FuncTestReportSignalSnapshot(char stepName[])
 void FuncTestRestoreEnvironment()
 {
   AdasReplayTcCleanup();  // 调用已有的清理函数
+}
+
+// 上一次RCTB实际出现制动请求后，等待10秒再执行下一条RCTB用例。
+void FuncTestWaitForRctbCooldown()
+{
+  if (!gRctbCooldownPending)
+  {
+    return;
+  }
+
+  testStep("0. RCTB制动冷静期",
+           "上一条RCTB用例实际出现制动请求；等待10秒后再进入本条用例");
+  testWaitForTimeout(10000);
+  gRctbCooldownPending = 0;
+  testStepPass("0. RCTB制动冷静期",
+               "期望结果：上一条实际制动请求后至少等待10秒\n"
+               "实际结果：已等待10秒，允许开始本条RCTB用例");
 }
 
 
@@ -2281,13 +2367,17 @@ void FuncTestRunReplayCase(char caseId[], char title[], char replayName[], long 
     gReplayDowDoorSts = DOOR_FULL_OPEN;
   }
 
-  // 所有RCTB回灌用例统一走UdpSendRCTBR入口，但判定必须覆盖左右Warn和左右Req。
+  // 所有通用RCTB报警回灌用例统一走UdpSendRCTAL入口，且只判定左侧RCTB输出。
   if ((replayType == kReplayRCTBL) || (replayType == kReplayRCTBR))
   {
-    replayType = kReplayRctbBoth;
+    replayType = kReplayRctbLeftOnly;
   }
 
   FuncTestSetBilingualCaseTitle(caseId, title);
+  if (replayType == kReplayRctbLeftOnly)
+  {
+    FuncTestWaitForRctbCooldown();
+  }
   /*
    * 暂时关闭 DTC 基线检查。恢复时取消以下代码注释即可。
    * 若任一雷达存在状态为 018 09 DTC，则停止当前用例回灌。
@@ -2342,9 +2432,9 @@ void FuncTestRunReplayCase(char caseId[], char title[], char replayName[], long 
                "期望结果：真实CAN前置反馈达到目标状态\n"
                "实际结果：前置条件已确认，允许触发UDP回灌");
 
-  if (replayType == kReplayRCTBR || replayType == kReplayRctbBoth)
+  if (replayType == kReplayRctbLeftOnly)
   {
-    testStep("2. 回灌触发", "@sysvar::UDP::UdpSendRCTBR=1.");
+    testStep("2. RCTAL回灌触发", "@sysvar::UDP::UdpSendRCTAL=1.");
   }
   else
   {
@@ -2481,8 +2571,8 @@ long FuncTestCheckDowTrailerState()
   leftDowFeedback = FuncTestGetLeftDowFeedback();
   rightDowFeedback = FuncTestGetRightDowFeedback();
   if ((trailerSts == 1) &&
-      (leftSysSt == kTrailerSysSt) &&
-      (rightSysSt == kTrailerSysSt) &&
+      (leftSysSt == kBsdSysStFault) &&
+      (rightSysSt == kBsdSysStFault) &&
       (dowSwitch == DOW_IHU_SWITCH_ON) &&
       (leftDowFeedback == DOW_FUNC_ON) &&
       (rightDowFeedback == DOW_FUNC_ON))
@@ -3273,15 +3363,19 @@ long FuncTestVerifyBsdLcaTrailerPrecondition(long timeoutMs)
 {
   long elapsed;
   long holdMs;
+  long leftSysSt;
+  long rightSysSt;
 
-  // 拖车模式下SysSt=3为正常的功能抑制状态，开关反馈保持开启。
+  // 拖车场景要求左右SysSt=3；BSD开关反馈独立保持开启。
   elapsed = 0;
   holdMs = 0;
   while (elapsed < timeoutMs)
   {
+    leftSysSt = FuncTestGetLeftSysSt();
+    rightSysSt = FuncTestGetRightSysSt();
     if ((FuncTestGetTrailerConnectSts() == 1) &&
-        (FuncTestGetLeftSysSt() == kTrailerSysSt) &&
-        (FuncTestGetRightSysSt() == kTrailerSysSt) &&
+        (leftSysSt == kBsdSysStFault) &&
+        (rightSysSt == kBsdSysStFault) &&
         (FuncTestGetLeftBsdFeedback() == BSD_FUNC_ON) &&
         (FuncTestGetRightBsdFeedback() == BSD_FUNC_ON))
     {
@@ -3307,6 +3401,7 @@ long FuncTestVerifyBsdLcaTrailerPrecondition(long timeoutMs)
 // 一旦RLCR_1_BSDWarn出现1(Standard Warning)(Critical Warning)，立即FAIL并记录时间戳。
 long FuncTestMonitorBsdLcaNoAlarmUntilReplayDone(int expectedSysSt,
                                                  int expectedBsdFuncSt,
+                                                 int requireTrailerMode,
                                                  char failure[])
 {
   long elapsed;
@@ -3339,15 +3434,16 @@ long FuncTestMonitorBsdLcaNoAlarmUntilReplayDone(int expectedSysSt,
     // 系统状态、功能开关和左侧BSD报警均为该类用例的全程保持条件。
     if (((FuncTestGetLeftSysSt() != expectedSysSt) ||
          (FuncTestGetRightSysSt() != expectedSysSt) ||
-         ((expectedSysSt == kTrailerSysSt) &&
-          (FuncTestGetTrailerConnectSts() != 1)) ||
+         (requireTrailerMode && (FuncTestGetTrailerConnectSts() != 1)) ||
          (FuncTestGetLeftBsdFeedback() != expectedBsdFuncSt) ||
          (FuncTestGetRightBsdFeedback() != expectedBsdFuncSt)) && !mismatch)
     {
       mismatch = 1;
       snprintf(failure, 1024,
-               "BSDL回灌状态中断：期望SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=%d/%d;实际SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=%d/%d，GW::Timestamp=%.6f",
+               "BSDL回灌状态中断：期望TrailerSts=%d、SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=%d/%d；实际TrailerSts=%d、SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=%d/%d，GW::Timestamp=%.6f",
+               requireTrailerMode,
                expectedSysSt, expectedSysSt, expectedBsdFuncSt, expectedBsdFuncSt,
+               FuncTestGetTrailerConnectSts(),
                FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
                FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
                currentTimestamp);
@@ -3392,7 +3488,7 @@ long FuncTestMonitorBsdLcaNoAlarmUntilReplayDone(int expectedSysSt,
   return !mismatch;
 }
 // BSD/LCA激活报警通用监控：同时确认系统/功能状态和目标BSD报警等级。
-// 判定规则：目标报警等级需持续达到保持时间；报警出现->无报警->再次报警视为中断并FAIL。
+// 判定规则：目标报警等级先持续达到保持时间，达标后必须保持至回灌结束。
 long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long expectedAlarmLevel)
 {
   long elapsed;
@@ -3400,6 +3496,7 @@ long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long ex
   long statusMismatch;
   long alarmHoldMs;
   long alarmMatched;
+  long alarmMismatch;
   long alarmValue;
   float currentTimestamp;
   float lastTimestamp[1];
@@ -3412,6 +3509,7 @@ long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long ex
   statusMismatch = 0;
   alarmHoldMs = 0;
   alarmMatched = 0;
+  alarmMismatch = 0;
   alarmValue = 0;
   failure[0] = 0;
   lastTimestamp[0] = @sysvar::GW::Timestamp;
@@ -3449,6 +3547,16 @@ long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long ex
     else
     {
       alarmHoldMs = 0;
+      if (alarmMatched && !alarmMismatch)
+      {
+        alarmMismatch = 1;
+        if (!statusMismatch)
+        {
+          snprintf(failure, 1024,
+                   "BSDL回灌期间目标报警等级中断：期望RLCR_1_BSDWarn=%ld；实际值=%ld，GW::Timestamp=%.6f",
+                   expectedAlarmLevel, alarmValue, currentTimestamp);
+        }
+      }
     }
 
     // 已确认报警后，按统一规则识别1->0->1的报警中断。
@@ -3496,6 +3604,10 @@ long FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(char failure[], long ex
   {
     return 0;
   }
+  if (alarmMismatch)
+  {
+    return 0;
+  }
   if (!alarmMatched)
   {
     snprintf(failure, 1024,
@@ -3534,6 +3646,7 @@ long FuncTestIsBsdLcaAlarmCase(int conditionType)
 {
   return ((conditionType == kBsdLcaFunctionSpeed15) ||
           (conditionType == kBsdLcaFunctionSpeed16) ||
+          (conditionType == kBsdLcaFunctionSpeed250) ||
           (conditionType == kBsdLcaFunctionSpeedDown10) ||
           FuncTestIsBsdLcaLevel2Case(conditionType));
 }
@@ -3583,6 +3696,14 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
     StopReplay();
     StopToLogging();
     return;
+  }
+  expectedAlarmLevel = 0;
+  if (FuncTestIsBsdLcaAlarmCase(conditionType))
+  {
+    if (FuncTestIsBsdLcaLevel2Case(conditionType))
+      expectedAlarmLevel = 2;
+    else
+      expectedAlarmLevel = 1;
   }
   SetTrailerConnectSts(0);
   SetBcmKeySts(KEY_ON);
@@ -3658,6 +3779,18 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=1;"
                "GW::VehicleSpeed由0.0km/h逐步升至16.0km/h; RLCR_1_BSDWarn=1(一级报警);"
+               "ICC_DA_15::ICC_DA_15_BSDLCWSettingSt=1");
+      break;
+
+    case kBsdLcaFunctionSpeed250:
+      SetGwSpeedKph(5.0);
+      SetGwSpeedKph(10.0);
+      SetGwSpeedKph(15.0);
+      SetGwSpeedKph(16.0);
+      SetGwSpeedKph(250.0);
+      snprintf(condition, elcount(condition),
+               "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=1;"
+               "GW::VehicleSpeed由0.0km/h逐步升至250.0km/h; RLCR_1_BSDWarn=1(一级报警);"
                "ICC_DA_15::ICC_DA_15_BSDLCWSettingSt=1");
       break;
 
@@ -3755,7 +3888,7 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
   testStep("0. 执行流程", executionFlow);
   FuncTestReportConditionWithVehicleSpeed("1. 前置条件", condition);
   if (trailerMode || (conditionType == kBsdLcaFunctionTrailer))
-    testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为拖车模式下正常状态；BSD/LCA开关反馈=2保持开启，BSDWarn=0");
+    testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；BSD/LCA开关反馈=2保持开启，BSDWarn=0");
   if ((conditionType == kBsdLcaFunctionTrailer) || trailerMode)
     outputOk = FuncTestVerifyBsdLcaTrailerPrecondition(BSD_PRECOND_WAIT_MS);
   else
@@ -3768,7 +3901,7 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
     if ((conditionType == kBsdLcaFunctionTrailer) || trailerMode)
     {
       testStepFail("1.2 真实CAN前置确认",
-                   "期望结果：拖车模式下左右SysSt=3且左右BSD/LCA功能反馈=2\n"
+                   "期望结果：左右SysSt=3；左右BSD/LCA功能反馈=2\n"
                    "实际结果：左右SysSt=%d/%d，左右BSD/LCA功能反馈=%d/%d；未触发BSDL回灌",
                    FuncTestGetLeftSysSt(),
                    FuncTestGetRightSysSt(),
@@ -3787,7 +3920,7 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
     if ((conditionType == kBsdLcaFunctionTrailer) || trailerMode)
     {
       testStepPass("1.2 真实CAN前置确认",
-                   "期望结果：拖车模式下左右SysSt=3（正常抑制状态）、左右BSD/LCA功能反馈=2，功能报警保持关闭\n"
+                   "期望结果：左右SysSt=3；左右BSD/LCA功能反馈=2，拖车模式下功能报警保持关闭\n"
                    "实际结果：前置反馈已确认；允许触发BSDL回灌验证功能抑制");
     }
     else
@@ -3804,8 +3937,9 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
         (conditionType == kBsdLcaFunctionTrailer) ||
         FuncTestIsBsdLcaNoAlarmCase(conditionType))
       outputOk = FuncTestMonitorBsdLcaNoAlarmUntilReplayDone(
-        ((conditionType == kBsdLcaFunctionTrailer) || trailerMode) ? kTrailerSysSt : BSD_SYS_ST_ON,
+        ((conditionType == kBsdLcaFunctionTrailer) || trailerMode) ? kBsdSysStFault : BSD_SYS_ST_ON,
         BSD_FUNC_ON,
+        ((conditionType == kBsdLcaFunctionTrailer) || trailerMode) ? 1 : 0,
         expectation);
     else
       outputOk = FuncTestMonitorBsdLcaActivationAlarmUntilReplayDone(expectation, expectedAlarmLevel);
@@ -3817,7 +3951,7 @@ void FuncTestRunBsdLcaFunctionStateCaseEx(char caseId[], char title[], int condi
       if (trailerMode || (conditionType == kBsdLcaFunctionTrailer))
       {
         snprintf(expectedStatus, elcount(expectedStatus),
-                 "拖车模式下回灌全程左右SysSt=3（正常抑制状态）、左右BSD/LCA功能反馈=2、左右BSDWarn=0");
+                 "回灌全程左右SysSt=3、左右BSD/LCA功能反馈=2；拖车模式下左右BSDWarn=0");
       }
       else
       {
@@ -3890,9 +4024,9 @@ void FuncTestRunBsdLcaFunctionStateCase(char caseId[], char title[], int conditi
 {
   FuncTestRunBsdLcaFunctionStateCaseEx(caseId, title, conditionType, 0);
 }
-void FuncTestRunRctaReverseNoDoorTargetCase(char caseId[], char title[])
+void FuncTestRunRctaReverseNoDoorTargetCase(char caseId[], char title[], float targetSpeedKph)
 {
-  FuncTestRunRctaReverseNoDoorTargetCaseEx(caseId, title, 0);
+  FuncTestRunRctaReverseNoDoorTargetCaseEx(caseId, title, 0, targetSpeedKph);
 }
 void FuncTestRunRctaActivationCase(char caseId[], char title[], char precondition[])
 {
@@ -3949,6 +4083,10 @@ long FuncTestWaitRctaAlarmBaselineZero(long timeoutMs)
 // 函数作用：验证目标功能的真实CAN反馈，并返回成功或失败结果
 long FuncTestVerifyRctaFunctionFeedback()
 {
+  if (FuncTestGetTrailerConnectSts() != 0)
+  {
+    return 0;
+  }
   if (!WaitRlcrSysStEquals(BSD_SYS_ST_ON, BSD_PRECOND_WAIT_MS))
   {
     return 0;
@@ -3968,7 +4106,7 @@ long FuncTestVerifyRctaFunctionFeedback()
   return 1;
 }
 
-// 函数作用：确认拖车模式下左右SysSt=3为正常抑制状态，BSD/LCA与RCTA开关反馈保持开启。
+// 函数作用：确认拖车模式下左右SysSt=3，BSD/LCA与RCTA开关反馈独立保持开启。
 long FuncTestVerifyRctaTrailerFeedback()
 {
   long elapsed;
@@ -3977,8 +4115,8 @@ long FuncTestVerifyRctaTrailerFeedback()
   while (elapsed < BSD_PRECOND_WAIT_MS)
   {
     if ((FuncTestGetTrailerConnectSts() == 1) &&
-        (FuncTestGetLeftSysSt() == kTrailerSysSt) &&
-        (FuncTestGetRightSysSt() == kTrailerSysSt) &&
+        (FuncTestGetLeftSysSt() == kBsdSysStFault) &&
+        (FuncTestGetRightSysSt() == kBsdSysStFault) &&
         (FuncTestGetLeftBsdFeedback() == BSD_FUNC_ON) &&
         (FuncTestGetRightBsdFeedback() == BSD_FUNC_ON) &&
         (FuncTestGetLeftRctaRctbFeedback() == kRctbSwitchWarning) &&
@@ -3993,7 +4131,82 @@ long FuncTestVerifyRctaTrailerFeedback()
 }
 
 // 函数作用：持续监测目标信号直到回灌完成或超时。
-long FuncTestMonitorRctaNoAlarmUntilReplayDone(int conditionType, int trailerMode, char failure[])
+long FuncTestRctaScenarioInputsMatch(int expectedGear,
+                                    float expectedSpeedKph,
+                                    int expectedTrailerMode,
+                                    int expectedDriverDoorSts)
+{
+  float toleranceKph;
+  float gwSpeedKph;
+  float canSpeedKph;
+
+  toleranceKph = 0.1;
+  if ((expectedSpeedKph == 0.9) ||
+      (expectedSpeedKph == 1.0) ||
+      (expectedSpeedKph == 1.1) ||
+      (expectedSpeedKph == 19.9) ||
+      (expectedSpeedKph == 20.0) ||
+      (expectedSpeedKph == 20.1))
+  {
+    toleranceKph = 0.05;
+  }
+  gwSpeedKph = FuncTestGetVehicleSpeedKph();
+  canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+
+  return (FuncTestGetFuelVehPowerMode() == KEY_ON) &&
+         (FuncTestGetActualGear() == expectedGear) &&
+         (FuncTestGetTrailerConnectSts() == expectedTrailerMode) &&
+         (FuncTestGetDriverDoorSts() == expectedDriverDoorSts) &&
+         (FuncTestGetPassengerDoorSts() == DOOR_CLOSED) &&
+         (FuncTestGetPassengerRearDoorSts() == DOOR_CLOSED) &&
+         (FuncTestGetDriverRearDoorSts() == DOOR_CLOSED) &&
+         (gwSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+         (gwSpeedKph <= (expectedSpeedKph + toleranceKph)) &&
+         (canSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+         (canSpeedKph <= (expectedSpeedKph + toleranceKph));
+}
+
+long FuncTestWaitRctaScenarioInputsStable(int expectedGear,
+                                          float expectedSpeedKph,
+                                          int expectedTrailerMode,
+                                          int expectedDriverDoorSts,
+                                          long timeoutMs)
+{
+  long elapsed;
+  long holdMs;
+
+  elapsed = 0;
+  holdMs = 0;
+  while (elapsed < timeoutMs)
+  {
+    if (FuncTestRctaScenarioInputsMatch(expectedGear,
+                                        expectedSpeedKph,
+                                        expectedTrailerMode,
+                                        expectedDriverDoorSts))
+    {
+      if (holdMs >= BSD_PRECOND_HOLD_MS)
+      {
+        return 1;
+      }
+      holdMs = holdMs + BSD_POLL_MS;
+    }
+    else
+    {
+      holdMs = 0;
+    }
+    testWaitForTimeout(BSD_POLL_MS);
+    elapsed = elapsed + BSD_POLL_MS;
+  }
+  return 0;
+}
+
+long FuncTestMonitorRctaNoAlarmUntilReplayDone(int conditionType,
+                                               int trailerMode,
+                                               int expectedGear,
+                                               float expectedSpeedKph,
+                                               int expectedTrailerMode,
+                                               int expectedDriverDoorSts,
+                                               char failure[])
 {
   long elapsed;
   long pulseReleased;
@@ -4015,8 +4228,7 @@ long FuncTestMonitorRctaNoAlarmUntilReplayDone(int conditionType, int trailerMod
   alarmSeen = 0;
   stateMismatch = 0;
   failure[0] = 0;
-  expectedSysSt = ((conditionType == kRctaFunctionTrailer) || trailerMode) ?
-                  kTrailerSysSt : BSD_SYS_ST_ON;
+  expectedSysSt = ((conditionType == kRctaFunctionTrailer) || trailerMode) ? kBsdSysStFault : BSD_SYS_ST_ON;
   lastTimestamp[0] = @sysvar::GW::Timestamp;
   seenTimestampChange[0] = 0;
   timestampStallMs[0] = 0;
@@ -4027,10 +4239,26 @@ long FuncTestMonitorRctaNoAlarmUntilReplayDone(int conditionType, int trailerMod
     rightRctaValue = FuncTestGetRightRctaWarn();
     leftDowValue = FuncTestGetLeftDowWarn();
     rightDowValue = FuncTestGetRightDowWarn();
-    if (((conditionType == kRctaFunctionTrailer) || trailerMode) &&
-        ((FuncTestGetLeftSysSt() != expectedSysSt) ||
+    if (!FuncTestRctaScenarioInputsMatch(expectedGear,
+                                         expectedSpeedKph,
+                                         expectedTrailerMode,
+                                         expectedDriverDoorSts) &&
+        !stateMismatch)
+    {
+      stateMismatch = 1;
+      snprintf(failure, 1024,
+               "RCTA回灌期间车辆输入偏离本用例条件：期望点火=2、档位=%d、车速=%.1f km/h、拖车=%d、主驾门=%d、其余车门关闭；实际点火=%ld、档位=%ld、GW/CAN车速=%.1f/%.1f km/h、拖车=%ld、四门=%ld/%ld/%ld/%ld，GW::Timestamp=%.6f",
+               expectedGear, expectedSpeedKph, expectedTrailerMode,
+               expectedDriverDoorSts,
+               FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+               FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+               FuncTestGetTrailerConnectSts(),
+               FuncTestGetDriverDoorSts(), FuncTestGetPassengerDoorSts(),
+               FuncTestGetPassengerRearDoorSts(), FuncTestGetDriverRearDoorSts(),
+               FuncTestReadGwTimestamp());
+    }
+    if (((FuncTestGetLeftSysSt() != expectedSysSt) ||
          (FuncTestGetRightSysSt() != expectedSysSt) ||
-         (FuncTestGetTrailerConnectSts() != 1) ||
          (FuncTestGetLeftBsdFeedback() != BSD_FUNC_ON) ||
          (FuncTestGetRightBsdFeedback() != BSD_FUNC_ON) ||
          (FuncTestGetLeftRctaRctbFeedback() != kRctbSwitchWarning) ||
@@ -4039,7 +4267,7 @@ long FuncTestMonitorRctaNoAlarmUntilReplayDone(int conditionType, int trailerMod
     {
       stateMismatch = 1;
       snprintf(failure, 1024,
-               "RCTAL回灌拖车功能抑制状态中断：期望SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=2/2、RCTARCTBONOFFSts(L/R)=1/1；实际SysSt(L/R)=%d/%d、BSDLCWONOFFSts(L/R)=%d/%d、RCTARCTBONOFFSts(L/R)=%d/%d，GW::Timestamp=%.6f",
+               "RCTAL回灌期间雷达状态或开关反馈偏离：期望SysSt(L/R)=%d/%d、BSD反馈=2/2、RCTA反馈=1/1；实际SysSt(L/R)=%d/%d、BSD反馈=%d/%d、RCTA反馈=%d/%d，GW::Timestamp=%.6f",
                expectedSysSt, expectedSysSt,
                FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
                FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
@@ -4117,6 +4345,16 @@ void FuncTestResetRctaCaseIsolation()
   testWaitForTimeout(1000);
 }
 
+// 函数作用：识别应产生RCTA正向报警的功能场景。
+long FuncTestIsRctaPositiveAlarmCase(int conditionType)
+{
+  return (conditionType == kRctaFunctionActive) ||
+         (conditionType == kRctaFunctionSpeedMin) ||
+         (conditionType == kRctaFunctionSpeedMinInside) ||
+         (conditionType == kRctaFunctionSpeedMaxInside) ||
+         (conditionType == kRctaFunctionSpeedMax);
+}
+
 // RCTA失败诊断：读取实际RCTA/DOW报警值并生成具体未满足项。
 void FuncTestBuildRctaStateFailureStatus(int conditionType, char status[])
 {
@@ -4128,7 +4366,7 @@ void FuncTestBuildRctaStateFailureStatus(int conditionType, char status[])
   leftDowValue = FuncTestGetLeftDowWarn();
   rightDowValue = FuncTestGetRightDowWarn();
 
-  if (conditionType == kRctaFunctionActive)
+  if (FuncTestIsRctaPositiveAlarmCase(conditionType))
   {
     if (gReplayAlarmInterrupted)
     {
@@ -4174,43 +4412,57 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
   long outputOk;
   long previousSuppressVehicleSpeed;
   long suppressVehicleSpeed;
+  long positiveAlarmCase;
+  float targetSpeedKph;
+  int expectedGear;
+  int expectedTrailerMode;
+  int expectedDriverDoorSts;
   char condition[512];
   char replayFailure[1024];
   char expectedStatus[512];
   char actualStatus[1024];
   char failureStatus[1024];
   char result[2048];
-  // 仅需要保持4/15km/h的RCTA场景接管车速；拖车功能抑制场景保留UDP车速回灌
+  char speedResult[512];
+  // 车速边界场景屏蔽UDP车速覆盖，拖车功能抑制场景仍保留默认车速回灌。
+  positiveAlarmCase = FuncTestIsRctaPositiveAlarmCase(conditionType);
+  targetSpeedKph = -1.0;
   suppressVehicleSpeed = (conditionType == kRctaFunctionActive) ||
+                         (conditionType == kRctaFunctionTrailer) ||
+                         (conditionType == kRctaFunctionLeaveReverse) ||
                          (conditionType == kRctaFunctionDoorOpen) ||
-                         (conditionType == kRctaFunctionHighSpeed);
+                         (conditionType == kRctaFunctionHighSpeed) ||
+                         ((conditionType >= kRctaFunctionSpeedBelowMin) &&
+                          (conditionType <= kRctaFunctionSpeedAboveMax));
 
   FuncTestSetBilingualCaseTitle(caseId, title);
   replayFailure[0] = 0;
-  // 公共入口已强制恢复UDP车速回灌；此处不可能继承上一条case的抑制状态
+  // 保存原值；用例隔离会清除车速抑制，因此在隔离复位完成后再按场景启用。
   previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
-  if (suppressVehicleSpeed)
-  {
-    @sysvar::UDP::SuppressVehicleSpeed = 1;
-  }
 
   testStep("0. 用例独立初始",
            "停止上一条RCTAL回灌，复位RCTAL触发、RCTA/BSD/DOW开关、点火、车速、档位和车门，等待ECU状态清空");
   FuncTestResetRctaCaseIsolation();
+  if (suppressVehicleSpeed)
+  {
+    @sysvar::UDP::SuppressVehicleSpeed = 1;
+  }
   // ApplyRctaPrecondition内部统一开启RCTA(RCTARCTBWarnType=1，仅预警)。
   ApplyRctaPrecondition();
 
   switch (conditionType)
   {
     case kRctaFunctionActive:
-      SetGwSpeedKph(14.0);
+      targetSpeedKph = 14.0;
+      SetGwSpeedKph(targetSpeedKph);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
                "GW::VehicleSpeed=14.0km/h; DOW预期不报警");
       break;
 
     case kRctaFunctionDoorOpen:
-      SetGwSpeedKph(14.0);
+      targetSpeedKph = 14.0;
+      SetGwSpeedKph(targetSpeedKph);
       SetDoorStates(DOOR_FULL_OPEN, DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
@@ -4218,25 +4470,69 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
       break;
 
     case kRctaFunctionHighSpeed:
-      // BSD_01030011_03：高亮用例的R档高速条件固定为15 km/h。
-      SetGwSpeedKph(15.0);
+      // BSD_01030011_03：使用25 km/h，确保只违反RCTA最高车速条件。
+      targetSpeedKph = 25.0;
+      SetGwSpeedKph(targetSpeedKph);
       snprintf(condition, elcount(condition),
-               "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-               "GW::VehicleSpeed=15.0km/h（车速达到15km/h，RCTA功能待机）");
+               "点火开启；R档；目标车速=25.0 km/h（高于20 km/h上限）；四门关闭；拖车模式关闭；RCTA预期不报警");
+      break;
+
+    case kRctaFunctionSpeedBelowMin:
+      targetSpeedKph = 0.9;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=0.9 km/h；四门关闭；拖车模式关闭；RCTA预期不报警");
+      break;
+
+    case kRctaFunctionSpeedMin:
+      targetSpeedKph = 1.0;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=1.0 km/h（下限）；四门关闭；拖车模式关闭；RCTA预期报警");
+      break;
+
+    case kRctaFunctionSpeedMinInside:
+      targetSpeedKph = 1.1;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=1.1 km/h（下限内侧）；四门关闭；拖车模式关闭；RCTA预期报警");
+      break;
+
+    case kRctaFunctionSpeedMaxInside:
+      targetSpeedKph = 19.9;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=19.9 km/h（上限内侧）；四门关闭；拖车模式关闭；RCTA预期报警");
+      break;
+
+    case kRctaFunctionSpeedMax:
+      targetSpeedKph = 20.0;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=20.0 km/h（上限）；四门关闭；拖车模式关闭；RCTA预期报警");
+      break;
+
+    case kRctaFunctionSpeedAboveMax:
+      targetSpeedKph = 20.1;
+      SetGwSpeedKph(targetSpeedKph);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；目标车速=20.1 km/h；四门关闭；拖车模式关闭；RCTA预期不报警");
       break;
 
     case kRctaFunctionTrailer:
+      targetSpeedKph = 14.0;
+      SetGwSpeedKph(targetSpeedKph);
       SetTrailerConnectSts(1);
       snprintf(condition, elcount(condition),
-               "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-               "TCM_1::TCM_1_TrailerSts=1");
+               "点火开启；R档；车速=14.0 km/h；四门关闭；拖车模式开启；RCTA预期不报警");
       break;
 
     case kRctaFunctionLeaveReverse:
+      targetSpeedKph = 14.0;
+      SetGwSpeedKph(targetSpeedKph);
       SetActualGear(GEAR_D);
       snprintf(condition, elcount(condition),
-               "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=1; "
-               "所有车门关闭");
+               "点火开启；D档；车速=14.0 km/h；四门关闭；拖车模式关闭；RCTA预期不报警");
       break;
 
     default:
@@ -4245,21 +4541,51 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
   }
 
   if (trailerMode) SetTrailerConnectSts(1);
+  expectedGear = (conditionType == kRctaFunctionLeaveReverse) ? GEAR_D : GEAR_R;
+  expectedTrailerMode = ((conditionType == kRctaFunctionTrailer) || trailerMode) ? 1 : 0;
+  expectedDriverDoorSts = (conditionType == kRctaFunctionDoorOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
   FuncTestReportConditionWithVehicleSpeed("1. 前置条件", condition);
-  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为拖车模式下正常状态；RCTA/RCTB开关保持开启");
+  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；RCTA/RCTB开关保持开启");
+  outputOk = FuncTestWaitRctaScenarioInputsStable(expectedGear,
+                                                  targetSpeedKph,
+                                                  expectedTrailerMode,
+                                                  expectedDriverDoorSts,
+                                                  BSD_PRECOND_WAIT_MS);
+  snprintf(speedResult, elcount(speedResult),
+           "期望结果：点火=2、档位=%d、车速=%.1f km/h、拖车=%d、四门=%d/0/0/0并连续稳定\n"
+           "实际结果：点火=%ld、档位=%ld、GW/CAN车速=%.1f/%.1f km/h、拖车=%ld、四门=%ld/%ld/%ld/%ld",
+           expectedGear, targetSpeedKph, expectedTrailerMode, expectedDriverDoorSts,
+           FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+           FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+           FuncTestGetTrailerConnectSts(), FuncTestGetDriverDoorSts(),
+           FuncTestGetPassengerDoorSts(), FuncTestGetPassengerRearDoorSts(),
+           FuncTestGetDriverRearDoorSts());
+  if (outputOk) testStepPass("1.2 RCTA车辆输入稳定确认", speedResult);
+  else testStepFail("1.2 RCTA车辆输入稳定确认", speedResult);
+  if (targetSpeedKph >= 0.0)
+  {
+    outputOk = outputOk && FuncTestWaitRctaVehicleSpeed(targetSpeedKph, BSD_PRECOND_WAIT_MS);
+    snprintf(speedResult, elcount(speedResult),
+             "期望结果：GW/CAN车速稳定为%.1f km/h、拖车模式=%d\n实际结果：GW=%.1f km/h；CAN=%.1f km/h；拖车模式=%ld",
+             targetSpeedKph, expectedTrailerMode,
+             FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+             FuncTestGetTrailerConnectSts());
+    if (outputOk) testStepPass("1.3 自车车速确认", speedResult);
+    else testStepFail("1.3 自车车速确认", speedResult);
+  }
   if ((conditionType == kRctaFunctionTrailer) || trailerMode)
   {
-    outputOk = FuncTestVerifyRctaTrailerFeedback();
+    if (outputOk) outputOk = FuncTestVerifyRctaTrailerFeedback();
     if (outputOk)
       outputOk = FuncTestWaitRctaAlarmBaselineZero(BSD_PRECOND_WAIT_MS);
     FuncTestReportPreconditionCase(
-      "拖车模式下左右SysSt=3（正常抑制状态）；左右BSD反馈均为2（开启）；"
+      "左右SysSt=3（系统故障）；左右BSD反馈均为2（开启）；"
       "左右RCTA/RCTB反馈均为1（仅预警）。",
       outputOk);
   }
   else
   {
-    outputOk = FuncTestVerifyRctaFunctionFeedback();
+    if (outputOk) outputOk = FuncTestVerifyRctaFunctionFeedback();
     if (outputOk)
     {
       // 仅在触发RCTAL前确认报警基线；回灌结束后的反馈复核不重复施加此规则
@@ -4278,26 +4604,41 @@ void FuncTestRunRctaFunctionStateCaseEx(char caseId[], char title[], int conditi
     // 上升沿产生后不等待，立即进入后续监控；监控循环会在首轮采样后复位触发信号
     FuncTestStartReplay(kReplayRCTAL);
     FuncTestReportSignalSnapshot("2.1 RCTAL回灌开始信号快照");
-    if ((conditionType == kRctaFunctionActive) && !trailerMode)
+    if (positiveAlarmCase && !trailerMode)
     {
       outputOk = FuncTestVerifyReplayAlarmUntilReplayDone(kReplayRCTAL);
+      if (!outputOk && gReplayAlarmInterrupted)
+      {
+        snprintf(replayFailure, elcount(replayFailure), "%s",
+                 gReplayAlarmInterruptionSignal);
+      }
     }
     else
     {
       outputOk = FuncTestMonitorRctaNoAlarmUntilReplayDone(conditionType,
                                                             trailerMode,
+                                                            expectedGear,
+                                                            targetSpeedKph,
+                                                            expectedTrailerMode,
+                                                            expectedDriverDoorSts,
                                                             replayFailure);
     }
 
-    if ((conditionType == kRctaFunctionActive) && !trailerMode)
+    if (positiveAlarmCase && !trailerMode)
     {
       snprintf(expectedStatus, elcount(expectedStatus),
-               "RLCR_2_RCTAWarn=1；左右DOWWarn=0");
+               "回灌期间RLCR_2_RCTAWarn=1；左右DOWWarn=0；拖车模式关闭");
     }
     else if ((conditionType == kRctaFunctionTrailer) || trailerMode)
     {
       snprintf(expectedStatus, elcount(expectedStatus),
-               "拖车模式下左右SysSt=3（正常抑制状态）；左右BSD反馈=2；左右RCTA/RCTB反馈=1；左右RCTAWarn和DOWWarn=0");
+               "左右SysSt=3（系统故障）；左右BSD反馈=2；左右RCTA/RCTB反馈=1；拖车模式下左右RCTAWarn和DOWWarn=0");
+    }
+    else if ((conditionType == kRctaFunctionSpeedBelowMin) ||
+             (conditionType == kRctaFunctionSpeedAboveMax))
+    {
+      snprintf(expectedStatus, elcount(expectedStatus),
+               "左右RCTAWarn=0；左右DOWWarn=0；拖车模式关闭");
     }
     else
     {
@@ -4380,6 +4721,30 @@ void FuncTestWriteRctbWheelDirections(int direction)
   FuncTestWriteAllRctbWheelDirections(direction);
 }
 
+void FuncTestSetRctbGasPedal(float value)
+{
+  if (value < 0.0) value = 0.0;
+  if (value > 100.0) value = 100.0;
+  @sysvar::GW::RctbGasPedalPosition = value;
+}
+
+float FuncTestGetRctbGasPedal()
+{
+  return @sysvar::GW::RctbGasPedalPosition;
+}
+
+void FuncTestSetRctbHoodSts(int value)
+{
+  if (value < DOOR_CLOSED) value = DOOR_CLOSED;
+  if (value > DOOR_FULL_OPEN) value = DOOR_FULL_OPEN;
+  @sysvar::GW::RctbHoodSts = value;
+}
+
+long FuncTestGetRctbHoodSts()
+{
+  return @sysvar::GW::RctbHoodSts;
+}
+
 // 函数作用：无等待地写入四门状态，供RCTB回灌监控循环持续保持场景条件。
 void FuncTestWriteRctbDoorStates(int driverDoor, int psngrDoor, int rhrDoor, int lhrDoor)
 {
@@ -4389,76 +4754,275 @@ void FuncTestWriteRctbDoorStates(int driverDoor, int psngrDoor, int rhrDoor, int
   FuncTestWriteDriverRearDoorSts(lhrDoor);
 }
 
-// 函数作用：持续保持当前RCTB用例的关键车身输入，防止UDP回灌覆盖测试场景。
-// 仅车速条件场景通过SuppressVehicleSpeed隔离UDP，其余场景保留默认UDP车速回灌。
-// 按conditionType设置RCTB场景所需的车辆输入。
-// 准备阶段和报警监控期间持续保持输入，避免UDP回灌覆盖测试条件。
-// 激活、高速、开门和轮向异常场景固定车速；拖车及离开倒挡场景沿用UDP车速。
-// 所有场景均要求ABS、VDC、TCS未介入，且ESP允许响应RCTB制动。
+// 按边界场景返回目标车速；-1表示本场景沿用当前UDP车速。
+float FuncTestGetRctbScenarioSpeedKph(int conditionType)
+{
+  switch (conditionType)
+  {
+    case kRctbFunctionActive:
+    case kRctbFunctionActiveTrailer:
+    case kRctbFunctionTrailer:
+    case kRctbFunctionLeaveReverse:
+    case kRctbFunctionGasPedalBelow:
+    case kRctbFunctionGasPedalAt:
+    case kRctbFunctionGasPedalAbove:
+    case kRctbFunctionSteeringPosBelow:
+    case kRctbFunctionSteeringPosAt:
+    case kRctbFunctionSteeringPosAbove:
+    case kRctbFunctionSteeringNegBelow:
+    case kRctbFunctionSteeringNegAt:
+    case kRctbFunctionSteeringNegAbove:
+    case kRctbFunctionPassengerDoorOpen:
+    case kRctbFunctionPassengerRearDoorOpen:
+    case kRctbFunctionDriverRearDoorOpen:
+    case kRctbFunctionHoodOpen:
+      return 10.0;
+    case kRctbFunctionHighSpeed:
+      return 20.0625;
+    case kRctbFunctionDoorOpen:
+    case kRctbFunctionWheelDirectionInvalid:
+      return 5.0;
+    case kRctbFunctionSpeedBelowMin:
+      return 0.9375;
+    case kRctbFunctionSpeedMin:
+      return 1.0;
+    case kRctbFunctionSpeedMinInside:
+      return 1.0625;
+    case kRctbFunctionSpeedMaxInside:
+      return 19.9375;
+    case kRctbFunctionSpeedMax:
+      return 20.0;
+    default:
+      return -1.0;
+  }
+}
+
+float FuncTestGetRctbScenarioGasPedal(int conditionType)
+{
+  if (conditionType == kRctbFunctionGasPedalBelow) return 84.9;
+  if (conditionType == kRctbFunctionGasPedalAt) return 85.0;
+  if (conditionType == kRctbFunctionGasPedalAbove) return 85.1;
+  return 0.0;
+}
+
+float FuncTestGetRctbScenarioSteeringAngle(int conditionType)
+{
+  switch (conditionType)
+  {
+    case kRctbFunctionSteeringPosBelow: return 269.9375;
+    case kRctbFunctionSteeringPosAt: return 270.0;
+    case kRctbFunctionSteeringPosAbove: return 270.0625;
+    case kRctbFunctionSteeringNegBelow: return -269.9375;
+    case kRctbFunctionSteeringNegAt: return -270.0;
+    case kRctbFunctionSteeringNegAbove: return -270.0625;
+    default: return 0.0;
+  }
+}
+
+// 识别满足RCTB报警条件、应产生左侧报警/制动请求且右侧保持为0的场景。
+long FuncTestIsRctbPositiveAlarmCase(int conditionType)
+{
+  return (conditionType == kRctbFunctionActive) ||
+         (conditionType == kRctbFunctionSpeedMin) ||
+         (conditionType == kRctbFunctionSpeedMinInside) ||
+         (conditionType == kRctbFunctionSpeedMaxInside) ||
+         (conditionType == kRctbFunctionSpeedMax) ||
+         (conditionType == kRctbFunctionGasPedalBelow) ||
+         (conditionType == kRctbFunctionSteeringPosBelow) ||
+         (conditionType == kRctbFunctionSteeringNegBelow);
+}
+
+// 持续保持RCTB场景的车速、踏板、方向盘、车门及机盖输入。
 void FuncTestWriteRctbScenarioInputs(int conditionType)
 {
-  // BSD_01030012_01激活场景全程保持10km/h，避免arm/监控循环重写车速。
-  if ((conditionType == kRctbFunctionActive) || (conditionType == kRctbFunctionActiveTrailer))
+  float targetSpeedKph;
+  float gasPedal;
+  float steeringAngle;
+  int driverDoor;
+  int passengerDoor;
+  int passengerRearDoor;
+  int driverRearDoor;
+
+  targetSpeedKph = FuncTestGetRctbScenarioSpeedKph(conditionType);
+  gasPedal = FuncTestGetRctbScenarioGasPedal(conditionType);
+  steeringAngle = FuncTestGetRctbScenarioSteeringAngle(conditionType);
+  if (targetSpeedKph >= 0.0)
   {
-    FuncTestWriteVehicleSpeedKph(10.0);
-    FuncTestWriteDriverSeatBeltSts(1); // Active
+    FuncTestWriteVehicleSpeedKph(targetSpeedKph);
   }
-  else if (conditionType == kRctbFunctionHighSpeed)
-  {
-    FuncTestWriteVehicleSpeedKph(15.0);
-  }
-  else if ((conditionType == kRctbFunctionDoorOpen) ||
-           (conditionType == kRctbFunctionWheelDirectionInvalid))
-  {
-    // 开门和轮向异常场景固定为5 km/h，避免UDP车速覆盖该场景输入。
-    FuncTestWriteVehicleSpeedKph(5.0);
-  }
-  // 拖车和离开倒挡场景不在此处写入GW::VehicleSpeed，沿用UDP回灌车速。
+
+  driverDoor = DOOR_CLOSED;
+  passengerDoor = DOOR_CLOSED;
+  passengerRearDoor = DOOR_CLOSED;
+  driverRearDoor = DOOR_CLOSED;
+  if (conditionType == kRctbFunctionDoorOpen)
+    driverDoor = DOOR_FULL_OPEN;
+  else if (conditionType == kRctbFunctionPassengerDoorOpen)
+    passengerDoor = DOOR_FULL_OPEN;
+  else if (conditionType == kRctbFunctionPassengerRearDoorOpen)
+    passengerRearDoor = DOOR_FULL_OPEN;
+  else if (conditionType == kRctbFunctionDriverRearDoorOpen)
+    driverRearDoor = DOOR_FULL_OPEN;
 
   FuncTestWriteDriverDoorLockSts(DOOR_LOCK);
+  FuncTestWriteRctbDoorStates(driverDoor, passengerDoor, passengerRearDoor, driverRearDoor);
+  FuncTestSetRctbHoodSts(
+    (conditionType == kRctbFunctionHoodOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED);
 
-  if (conditionType == kRctbFunctionDoorOpen)
-  {
-    FuncTestWriteRctbDoorStates(DOOR_FULL_OPEN, DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED);
-  }
-  else
-  {
-    FuncTestWriteRctbDoorStates(DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED);
-  }
-
-  if (conditionType == kRctbFunctionLeaveReverse)
-  {
-    FuncTestWriteActualGear(GEAR_D);
-  }
-  else
-  {
-    FuncTestWriteActualGear(GEAR_R);
-  }
+  FuncTestWriteActualGear((conditionType == kRctbFunctionLeaveReverse) ? GEAR_D : GEAR_R);
   FuncTestWriteActualGearValidData(1);
+  FuncTestWriteTrailerSts(
+    ((conditionType == kRctbFunctionTrailer) ||
+     (conditionType == kRctbFunctionActiveTrailer)) ? 1 : 0);
+  // Keep the RCTB enabling baseline valid so threshold and inhibition cases isolate one condition.
+  FuncTestWriteDriverSeatBeltSts(1);
 
-  if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
-  {
-    FuncTestWriteTrailerSts(1);
-  }
-  else
-  {
-    FuncTestWriteTrailerSts(0);
-  }
+  FuncTestSetRctbGasPedal(gasPedal);
+  @sysvar::GW::SteeringAngle = steeringAngle;
 
-  if (conditionType == kRctbFunctionWheelDirectionInvalid)
-  {
-    FuncTestWriteRctbWheelDirections(4);
-  }
-  else
-  {
-    FuncTestWriteRctbWheelDirections(2);
-  }
-
-  // RCTB触发前及回灌期间均要求ABS、VDC、TCS未介入，且ESP允许响应RCTB制动。
+  FuncTestWriteRctbWheelDirections(
+    (conditionType == kRctbFunctionWheelDirectionInvalid) ? 4 : 2);
   FuncTestWriteAbsActive(0);
+  FuncTestWriteCarMode(0);
   FuncTestWriteVdcActive(0);
   FuncTestWriteTcsActive(0);
   FuncTestWriteAebAvailable(1);
+}
+
+// 检查回灌前关键车辆输入连续稳定，避免仅凭测试代码写入值误判前置条件成立。
+long FuncTestRctbScenarioInputsMatch(int conditionType)
+{
+  float targetSpeedKph;
+  float expectedGasPedal;
+  float expectedSteeringAngle;
+  float canSpeedKph;
+  float gwSpeedKph;
+  float actualGasPedal;
+  float actualSteeringAngle;
+  long actualHoodSts;
+  int expectedDriverDoor;
+  int expectedPassengerDoor;
+  int expectedPassengerRearDoor;
+  int expectedDriverRearDoor;
+  int expectedHoodSts;
+  int expectedDriverSeatBelt;
+  int expectedGear;
+  int expectedTrailer;
+  int speedOk;
+  int gasPedalOk;
+  int steeringOk;
+
+  targetSpeedKph = FuncTestGetRctbScenarioSpeedKph(conditionType);
+  expectedGasPedal = FuncTestGetRctbScenarioGasPedal(conditionType);
+  expectedSteeringAngle = FuncTestGetRctbScenarioSteeringAngle(conditionType);
+  expectedDriverDoor = (conditionType == kRctbFunctionDoorOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
+  expectedPassengerDoor = (conditionType == kRctbFunctionPassengerDoorOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
+  expectedPassengerRearDoor =
+    (conditionType == kRctbFunctionPassengerRearDoorOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
+  expectedDriverRearDoor =
+    (conditionType == kRctbFunctionDriverRearDoorOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
+  expectedHoodSts =
+    (conditionType == kRctbFunctionHoodOpen) ? DOOR_FULL_OPEN : DOOR_CLOSED;
+  expectedDriverSeatBelt = 1;
+  expectedGear = (conditionType == kRctbFunctionLeaveReverse) ? GEAR_D : GEAR_R;
+  expectedTrailer =
+    ((conditionType == kRctbFunctionTrailer) ||
+     (conditionType == kRctbFunctionActiveTrailer)) ? 1 : 0;
+
+  gwSpeedKph = FuncTestGetVehicleSpeedKph();
+  canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+  actualGasPedal = FuncTestGetRctbGasPedal();
+  actualSteeringAngle = @sysvar::GW::SteeringAngle;
+  actualHoodSts = FuncTestGetRctbHoodSts();
+
+  speedOk = (targetSpeedKph < 0.0) ||
+            ((gwSpeedKph >= targetSpeedKph - 0.05) &&
+             (gwSpeedKph <= targetSpeedKph + 0.05) &&
+             (canSpeedKph >= targetSpeedKph - 0.05) &&
+             (canSpeedKph <= targetSpeedKph + 0.05));
+  gasPedalOk =
+    (actualGasPedal >= expectedGasPedal - 0.051) &&
+    (actualGasPedal <= expectedGasPedal + 0.051);
+  steeringOk =
+    (actualSteeringAngle >= expectedSteeringAngle - 0.03125) &&
+    (actualSteeringAngle <= expectedSteeringAngle + 0.03125);
+
+  return (FuncTestGetFuelVehPowerMode() == KEY_ON) &&
+         speedOk &&
+         gasPedalOk &&
+         steeringOk &&
+         (FuncTestGetDriverSeatBeltSts() == expectedDriverSeatBelt) &&
+         (FuncTestGetActualGear() == expectedGear) &&
+         (FuncTestGetTrailerConnectSts() == expectedTrailer) &&
+         (FuncTestGetDriverDoorSts() == expectedDriverDoor) &&
+         (FuncTestGetPassengerDoorSts() == expectedPassengerDoor) &&
+         (FuncTestGetPassengerRearDoorSts() == expectedPassengerRearDoor) &&
+         (FuncTestGetDriverRearDoorSts() == expectedDriverRearDoor) &&
+         (actualHoodSts == expectedHoodSts) &&
+         (FuncTestGetCarMode() == 0) &&
+         (FuncTestGetAbsActive() == 0) &&
+         (FuncTestGetVdcActive() == 0) &&
+         (FuncTestGetTcsActive() == 0);
+}
+
+long FuncTestWaitRctbScenarioInputsStable(int conditionType, long timeoutMs)
+{
+  long elapsed;
+  long holdMs;
+
+  elapsed = 0;
+  holdMs = 0;
+  while (elapsed < timeoutMs)
+  {
+    if (FuncTestRctbScenarioInputsMatch(conditionType))
+    {
+      if (holdMs >= BSD_PRECOND_HOLD_MS)
+      {
+        return 1;
+      }
+      holdMs = holdMs + BSD_POLL_MS;
+    }
+    else
+    {
+      holdMs = 0;
+    }
+    testWaitForTimeout(BSD_POLL_MS);
+    elapsed = elapsed + BSD_POLL_MS;
+  }
+  return 0;
+}
+
+void FuncTestFormatRctbVehicleInputStatus(char status[])
+{
+  char discreteStatus[640];
+  char analogStatus[192];
+  char feedbackStatus[256];
+
+  snprintf(discreteStatus, elcount(discreteStatus),
+           "点火=%d；档位=%d；拖车模式=%d；"
+           "VCC_1_CarMode=%d(0=正常模式)；ABS_ESP_1_ABSActive=%d(0=未激活)；"
+           "ABS_ESP_1_VDCActive=%d(0=未激活)；ABS_ESP_1_TCSActive=%d(0=未激活)；"
+           "四门=%d/%d/%d/%d；前机盖=%d；主驾安全带=%d；",
+           FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+           FuncTestGetTrailerConnectSts(), FuncTestGetCarMode(),
+           FuncTestGetAbsActive(), FuncTestGetVdcActive(), FuncTestGetTcsActive(),
+           FuncTestGetDriverDoorSts(), FuncTestGetPassengerDoorSts(),
+           FuncTestGetPassengerRearDoorSts(), FuncTestGetDriverRearDoorSts(),
+           FuncTestGetRctbHoodSts(), FuncTestGetDriverSeatBeltSts());
+  snprintf(analogStatus, elcount(analogStatus),
+           "GW/CAN车速=%.1f/%.1f km/h；FLZCU_28油门踏板=%.1f%%；方向盘角=%.4f度；",
+           FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+           FuncTestGetRctbGasPedal(), @sysvar::GW::SteeringAngle);
+  snprintf(feedbackStatus, elcount(feedbackStatus),
+           "AEBdecAvailable=%d(期望1)；左右SysSt=%d/%d(期望1/1)；"
+           "左右BSD反馈=%d/%d(期望2/2)；左右RCTA/RCTB反馈=%d/%d(期望2/2)",
+           $CAN1::GCW51::ONEBOX_1::AEBdecAvailable,
+           FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
+           FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
+           FuncTestGetLeftRctaRctbFeedback(),
+           FuncTestGetRightRctaRctbFeedback());
+  snprintf(status, elcount(status), "%s%s%s",
+           discreteStatus, analogStatus, feedbackStatus);
 }
 
 // 函数作用：设置RCTB测试所需的四轮方向，并等待车身报文状态稳定。
@@ -4468,13 +5032,19 @@ void FuncTestSetRctbWheelDirections(int direction)
   testWaitForTimeout(BODY_SETTLE_MS);
 }
 
-// 函数作用：完成RCTBR触发前的arm阶段；此函数不置高UdpSendRCTBR，避免触发后出现监控空窗。
-// 准备阶段保持UdpSendRCTBR为低电平，并稳定写入RCTB场景输入。
-// 准备期间重复写入关键输入，为IPClient和ECU留出状态同步时间。
-// 随后产生UdpSendRCTBR上升沿，并在监控首轮采样后复位触发脉冲。
-void FuncTestArmRctbrReplay(int conditionType)
+// 函数作用：写入RCTB状态用例统一使用的UdpSendRCTAL触发变量。
+void FuncTestWriteRctbReplayTrigger(long triggerValue)
 {
-  @sysvar::UDP::UdpSendRCTBR = 0;
+  FuncTestWriteReplayTrigger(kReplayRCTAL, triggerValue);
+}
+
+// 函数作用：完成RCTB触发前的arm阶段；此函数不置高触发变量，避免触发后出现监控空窗。
+// 准备阶段保持UdpSendRCTAL为低电平，并稳定写入RCTB场景输入。
+// 准备期间重复写入关键输入，为IPClient和ECU留出状态同步时间。
+// 随后产生UdpSendRCTAL上升沿，并在监控首轮采样后复位触发脉冲。
+void FuncTestArmRctbReplay(int conditionType)
+{
+  FuncTestWriteRctbReplayTrigger(0);
   FuncTestWriteRctbScenarioInputs(conditionType);
   testWaitForTimeout(BSD_REPLAY_ARM_MS);
   FuncTestWriteRctbScenarioInputs(conditionType);
@@ -4483,10 +5053,10 @@ void FuncTestArmRctbrReplay(int conditionType)
   FuncTestWaitReplayPreStartDelay();
 }
 
-// 函数作用：结束RCTBR触发脉冲；允许监控函数在上升沿后先完成首轮采样。
-void FuncTestReleaseRctbrReplayPulse()
+// 函数作用：结束当前RCTB触发脉冲；允许监控函数在上升沿后先完成首轮采样。
+void FuncTestReleaseRctbReplayPulse()
 {
-  @sysvar::UDP::UdpSendRCTBR = 0;
+  FuncTestWriteRctbReplayTrigger(0);
 }
 
 // 函数作用：初始化RCTB回灌监控的共用状态，包括回灌结束标志、时间戳变化检测和触发脉冲状态。
@@ -4512,12 +5082,12 @@ long FuncTestFinishRctbReplayCycle(long elapsed,
 {
   if (elapsed == 0)
   {
-    FuncTestReportSignalSnapshot("2.1 RCTBR上升沿后信号快照");
+    FuncTestReportSignalSnapshot("2.1 RCTB触发上升沿后信号快照");
   }
 
   if (!pulseReleased[0] && (elapsed >= BSD_PULSE_GAP_MS))
   {
-    FuncTestReleaseRctbrReplayPulse();
+    FuncTestReleaseRctbReplayPulse();
     pulseReleased[0] = 1;
   }
 
@@ -4535,7 +5105,7 @@ long FuncTestFinishRctbReplayCycle(long elapsed,
   return 0;
 }
 
-// 函数作用：在触发RCTBR前确认上一条case未残留报警或制动请求。
+// 函数作用：在触发RCTAL前确认上一条case未残留报警或制动请求。
 // 判定规则：左右RCTBWarn和左右RCTBReq必须同时，并连续保持BSD_ALARM_HOLD_MS
 long FuncTestWaitRctbAlarmBaselineZero(long timeoutMs)
 {
@@ -4590,7 +5160,7 @@ long FuncTestVerifyRctbFunctionFeedback()
   return 1;
 }
 
-// 函数作用：确认拖车模式下SysSt=3为正常抑制状态，且BSD/LCA、RCTA/RCTB开关反馈保持开启。
+// 函数作用：确认拖车模式下SysSt=3，且BSD/LCA、RCTA/RCTB开关反馈独立保持开启。
 long FuncTestVerifyRctbTrailerFeedback()
 {
   long elapsed;
@@ -4600,8 +5170,8 @@ long FuncTestVerifyRctbTrailerFeedback()
   {
     // 必须同一采样轮同时满足，避免左右反馈先后变化造成误通过。
     if ((FuncTestGetTrailerConnectSts() == 1) &&
-        (FuncTestGetLeftSysSt() == kTrailerSysSt) &&
-        (FuncTestGetRightSysSt() == kTrailerSysSt) &&
+        (FuncTestGetLeftSysSt() == kBsdSysStFault) &&
+        (FuncTestGetRightSysSt() == kBsdSysStFault) &&
         (FuncTestGetLeftBsdFeedback() == BSD_FUNC_ON) &&
         (FuncTestGetRightBsdFeedback() == BSD_FUNC_ON) &&
         (FuncTestGetLeftRctaRctbFeedback() == kRctbSwitchWarningAndBraking) &&
@@ -4616,18 +5186,18 @@ long FuncTestVerifyRctbTrailerFeedback()
 
   return 0;
 }
-// 函数作用：供BSD_01030012_01使用，在UdpSendRCTBR上升沿后同步监控左右雷达RCTB报警。
-// 判定规则：左右RCTBWarn和左右RCTBReq必须在同一采样周期同时，才判定RCTB报警并制动激活。
-// 连续性规则：四个信号同时后，任一信号变为并再次恢复为时判定报制动中断。
+// 函数作用：在所选UDP触发上升沿后同步监控RCTB正向用例的单侧输出。
+// 判定规则：同一采样周期满足左侧Warn/Req=1且右侧Warn/Req=0。
+// 连续性规则：达到目标后输出偏离并再次恢复时，判定为报警/制动中断。
 // 回灌触发后同步读取左右RCTBWarn和RCTBReq。
 // 首轮采样从上升沿后立即开始，此后按50 ms周期检查四个信号。
-// 左右Warn和左右Req必须同周期均为1，才判定报警及制动请求有效。
-// 激活后若任一信号掉为0并恢复，记录中断；时间戳停滞用于确认回灌结束。
-long FuncTestVerifyRctbDualRadarWarnUntilReplayDone(int conditionType)
+// 时间戳停滞用于确认回灌结束。
+long FuncTestVerifyRctbLeftRadarWarnUntilReplayDone(int conditionType)
 {
   long elapsed;
-  long bothMatched;
+  long expectedStateMatched;
   long mismatch;
+  long vehicleInputsMismatch;
   long alarmDropped;
   long leftAlarmDropValue;
   long rightAlarmDropValue;
@@ -4640,13 +5210,15 @@ long FuncTestVerifyRctbDualRadarWarnUntilReplayDone(int conditionType)
   long pulseReleased[1];
   float currentTimestamp;
   float alarmDropTimestamp;
+  char vehicleInputStatus[1024];
   float lastTimestamp[1];
   int seenTimestampChange[1];
   long timestampStallMs[1];
 
   elapsed = 0;
-  bothMatched = 0;
+  expectedStateMatched = 0;
   mismatch = 0;
+  vehicleInputsMismatch = 0;
   alarmDropped = 0;
   leftAlarmDropValue = 0;
   rightAlarmDropValue = 0;
@@ -4664,21 +5236,54 @@ long FuncTestVerifyRctbDualRadarWarnUntilReplayDone(int conditionType)
 
   while (elapsed < BSD_REPLAY_PLAYBACK_MAX_MS)
   {
-    // 首轮循环与后续循环均保持测试条件；首轮在UdpSendRCTBR上升沿后无额外等待。
+    // 首轮循环与后续循环均保持测试条件；首轮在UDP触发上升沿后无额外等待。
     FuncTestWriteRctbScenarioInputs(conditionType);
     leftValue = FuncTestGetLeftRctbWarn();
     rightValue = FuncTestGetRightRctbWarn();
     leftReqValue = FuncTestGetLeftRctbReq();
     rightReqValue = FuncTestGetRightRctbReq();
     currentTimestamp = @sysvar::GW::Timestamp;
-
-    // RCTB激活必须同时产生左右报警和左右制动请求，避免只验证到RCTA式预警。
-    if ((leftValue == 1) && (rightValue == 1) &&
-        (leftReqValue == 1) && (rightReqValue == 1))
+    if ((leftReqValue != 0) || (rightReqValue != 0))
     {
-      if (!bothMatched)
+      gRctbCooldownPending = 1;
+    }
+    vehicleInputsMismatch = !FuncTestRctbScenarioInputsMatch(conditionType);
+    if (vehicleInputsMismatch && !mismatch)
+    {
+      mismatch = 1;
+      FuncTestFormatRctbVehicleInputStatus(vehicleInputStatus);
+      snprintf(gReplayAlarmInterruptionSignal,
+               elcount(gReplayAlarmInterruptionSignal),
+               "RCTB回灌期间车辆输入偏离本用例设定：%s，GW::Timestamp=%.6f",
+               vehicleInputStatus, currentTimestamp);
+      write("[RCTB VEHICLE INPUT FAILED] %s", gReplayAlarmInterruptionSignal);
+    }
+
+    if (((FuncTestGetLeftSysSt() != BSD_SYS_ST_ON) ||
+         (FuncTestGetRightSysSt() != BSD_SYS_ST_ON) ||
+         (FuncTestGetLeftBsdFeedback() != BSD_FUNC_ON) ||
+         (FuncTestGetRightBsdFeedback() != BSD_FUNC_ON) ||
+         (FuncTestGetLeftRctaRctbFeedback() != kRctbSwitchWarningAndBraking) ||
+         (FuncTestGetRightRctaRctbFeedback() != kRctbSwitchWarningAndBraking)) &&
+        !mismatch)
+    {
+      mismatch = 1;
+      snprintf(gReplayAlarmInterruptionSignal,
+               elcount(gReplayAlarmInterruptionSignal),
+               "RCTB正向报警回灌期间系统或开关反馈偏离：期望SysSt=1/1、BSD反馈=2/2、RCTA/RCTB反馈=2/2；实际SysSt=%ld/%ld、BSD反馈=%ld/%ld、RCTA/RCTB反馈=%ld/%ld，GW::Timestamp=%.6f",
+               FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
+               FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
+               FuncTestGetLeftRctaRctbFeedback(), FuncTestGetRightRctaRctbFeedback(),
+               currentTimestamp);
+    }
+
+    // 只判定左侧RCTB报警/制动，右侧Warn和Req必须保持为0。
+    if ((leftValue == 1) && (rightValue == kRrcrRctbWarnOff) &&
+        (leftReqValue == RCTB_REQ_ON) && (rightReqValue == 0))
+    {
+      if (!expectedStateMatched)
       {
-        bothMatched = 1;
+        expectedStateMatched = 1;
       }
       else if (alarmDropped && !mismatch)
       {
@@ -4686,16 +5291,16 @@ long FuncTestVerifyRctbDualRadarWarnUntilReplayDone(int conditionType)
         gReplayAlarmInterrupted = 1;
         snprintf(gReplayAlarmInterruptionSignal,
                  elcount(gReplayAlarmInterruptionSignal),
-                 "左右RCTB报警/制动中断：Warn(L/R)与Req(L/R)由1/1/1/1变为%ld/%ld/%ld/%ld(GW::Timestamp=%.6f)后，又同时恢复为1/1/1/1(GW::Timestamp=%.6f)",
+                 "左侧RCTB报警/制动中断：Warn(L/R)与Req(L/R)由1/0/1/0变为%ld/%ld/%ld/%ld(GW::Timestamp=%.6f)后，又恢复为1/0/1/0(GW::Timestamp=%.6f)",
                  leftAlarmDropValue, rightAlarmDropValue,
                  leftReqDropValue, rightReqDropValue,
                  alarmDropTimestamp, currentTimestamp);
         write("[ALARM INTERRUPTION] %s", gReplayAlarmInterruptionSignal);
       }
     }
-    else if (bothMatched && !alarmDropped)
+    else if (expectedStateMatched && !alarmDropped)
     {
-      // 单次失配先记录，不立即FAIL；只有后续再次达到左右Warn/Req才满足中断定义。
+      // 单次失配先记录；后续再次达到目标单侧Warn/Req组合时，判定发生中断。
       alarmDropped = 1;
       leftAlarmDropValue = leftValue;
       rightAlarmDropValue = rightValue;
@@ -4720,36 +5325,51 @@ long FuncTestVerifyRctbDualRadarWarnUntilReplayDone(int conditionType)
   }
 
   // 超时或异常退出时也必须拉低触发变量，避免影响下一条case。
-  FuncTestReleaseRctbrReplayPulse();
+  FuncTestReleaseRctbReplayPulse();
 
   if (!gReplayPlaybackEnded)
   {
     snprintf(gReplayAlarmInterruptionSignal,
              elcount(gReplayAlarmInterruptionSignal),
-             "RCTBR回灌超时；Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld(期望均为1)，GW::Timestamp=%.6f",
+             "RCTB回灌超时；Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld(期望1/0/1/0)，GW::Timestamp=%.6f",
              leftValue, rightValue, leftReqValue, rightReqValue, currentTimestamp);
     return 0;
   }
 
-  if (!bothMatched)
+  if (!expectedStateMatched)
   {
     snprintf(gReplayAlarmInterruptionSignal,
              elcount(gReplayAlarmInterruptionSignal),
-             "回灌结束前未检测到左右RCTBWarn=1且左右RCTBReq=1同周期成立；Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld，GW::Timestamp=%.6f",
+             "回灌结束前未检测到RLCR Warn/Req=1且RRCR Warn/Req=0同周期成立；Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld，GW::Timestamp=%.6f",
              leftValue, rightValue, leftReqValue, rightReqValue, currentTimestamp);
     return 0;
+  }
+
+  if (alarmDropped && !mismatch)
+  {
+    mismatch = 1;
+    gReplayAlarmInterrupted = 1;
+    snprintf(gReplayAlarmInterruptionSignal,
+             elcount(gReplayAlarmInterruptionSignal),
+             "RCTB单侧报警/制动掉落后未恢复；掉落时Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld，当前Warn(L/R)=%ld/%ld、Req(L/R)=%ld/%ld，GW::Timestamp=%.6f",
+             leftAlarmDropValue, rightAlarmDropValue,
+             leftReqDropValue, rightReqDropValue,
+             leftValue, rightValue, leftReqValue, rightReqValue,
+             currentTimestamp);
+    write("[ALARM INTERRUPTION] %s", gReplayAlarmInterruptionSignal);
   }
 
   return !mismatch;
 }
-// 函数作用：监控BSD_01030012_02~06待机场景，直至RCTBR回灌结束。
+// 函数作用：监控BSD_01030012_02~06待机场景，直至RCTAL回灌结束。
 // 所有待机场景均要求左右RCTBWarn和RCTBReq持续为0；拖车场景SysSt=3且开关反馈=2。
-// 拖车模式只抑制功能触发，不改变系统状态或开关状态。
+// 拖车模式下左右SysSt应为3并抑制RCTB触发，开关状态保持原值。
 // 任一信号偏离或回灌超时即失败。
 long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
 {
   long elapsed;
   long mismatch;
+  long vehicleInputsMismatch;
   long leftRctbWarnValue;
   long leftRctbReqValue;
   long rctbWarnValue;
@@ -4763,11 +5383,17 @@ long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
   long pulseReleased[1];
   float currentTimestamp;
   float lastTimestamp[1];
+  char vehicleInputStatus[1024];
   int seenTimestampChange[1];
   long timestampStallMs[1];
+  int expectedSysSt;
 
   elapsed = 0;
   mismatch = 0;
+  vehicleInputsMismatch = 0;
+  expectedSysSt = ((conditionType == kRctbFunctionTrailer) ||
+                   (conditionType == kRctbFunctionActiveTrailer)) ?
+                  kBsdSysStFault : BSD_SYS_ST_ON;
   leftRctbWarnValue = 0;
   leftRctbReqValue = 0;
   rctbWarnValue = 0;
@@ -4796,11 +5422,24 @@ long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
     leftFunctionState = FuncTestGetLeftRctaRctbFeedback();
     rightFunctionState = FuncTestGetRightRctaRctbFeedback();
     currentTimestamp = @sysvar::GW::Timestamp;
+    if ((leftRctbReqValue != 0) || (rctbReqValue != 0))
+    {
+      gRctbCooldownPending = 1;
+    }
+    vehicleInputsMismatch = !FuncTestRctbScenarioInputsMatch(conditionType);
+    if (vehicleInputsMismatch && !mismatch)
+    {
+      mismatch = 1;
+      FuncTestFormatRctbVehicleInputStatus(vehicleInputStatus);
+      snprintf(gReplayAlarmInterruptionSignal,
+               elcount(gReplayAlarmInterruptionSignal),
+               "RCTB待机回灌期间车辆输入偏离本用例设定：%s，GW::Timestamp=%.6f",
+               vehicleInputStatus, currentTimestamp);
+      write("[RCTB VEHICLE INPUT FAILED] %s", gReplayAlarmInterruptionSignal);
+    }
 
-    if (((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer)) &&
-        ((FuncTestGetTrailerConnectSts() != 1) ||
-         (leftSysSt != kTrailerSysSt) ||
-         (rightSysSt != kTrailerSysSt) ||
+    if (((leftSysSt != expectedSysSt) ||
+         (rightSysSt != expectedSysSt) ||
          (leftBsdFunctionState != BSD_FUNC_ON) ||
          (rightBsdFunctionState != BSD_FUNC_ON) ||
          (leftFunctionState != kRctbSwitchWarningAndBraking) ||
@@ -4810,10 +5449,11 @@ long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
       mismatch = 1;
       snprintf(gReplayAlarmInterruptionSignal,
                elcount(gReplayAlarmInterruptionSignal),
-               "RCTB拖车功能抑制状态中断：期望SysSt(L/R)=3/3（拖车模式正常）、BSDLCWONOFFSts(L/R)=2/2、RCTARCTBONOFFSts(L/R)=2/2；实际SysSt(L/R)=%ld/%ld、BSDLCWONOFFSts(L/R)=%ld/%ld、RCTARCTBONOFFSts(L/R)=%ld/%ld，GW::Timestamp=%.6f",
+               "RCTB待机期间系统或开关反馈偏离：期望SysSt(L/R)=%d/%d、BSD反馈=2/2、RCTA/RCTB反馈=2/2；实际SysSt(L/R)=%ld/%ld、BSD反馈=%ld/%ld、RCTA/RCTB反馈=%ld/%ld，GW::Timestamp=%.6f",
+               expectedSysSt, expectedSysSt,
                leftSysSt, rightSysSt, leftBsdFunctionState, rightBsdFunctionState,
                leftFunctionState, rightFunctionState, currentTimestamp);
-      write("[RCTB TRAILER STATE FAILED] %s", gReplayAlarmInterruptionSignal);
+      write("[RCTB FUNCTION STATE FAILED] %s", gReplayAlarmInterruptionSignal);
     }
     else if (((leftRctbWarnValue != 0) || (leftRctbReqValue != 0) ||
               (rctbWarnValue != 0) || (rctbReqValue != 0)) && !mismatch)
@@ -4840,13 +5480,13 @@ long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
     elapsed = elapsed + BSD_POLL_MS;
   }
 
-  FuncTestReleaseRctbrReplayPulse();
+  FuncTestReleaseRctbReplayPulse();
 
   if (!gReplayPlaybackEnded)
   {
     snprintf(gReplayAlarmInterruptionSignal,
              elcount(gReplayAlarmInterruptionSignal),
-             "RCTBR回灌超时；RLCR_2_RCTBWarn/Req最终%ld/%ld，RRCR_2_RCTBWarn/Req最终%ld/%ld，GW::Timestamp=%.6f",
+             "RCTB回灌超时；RLCR_2_RCTBWarn/Req最终%ld/%ld，RRCR_2_RCTBWarn/Req最终%ld/%ld，GW::Timestamp=%.6f",
              leftRctbWarnValue, leftRctbReqValue,
              rctbWarnValue, rctbReqValue, currentTimestamp);
     return 0;
@@ -4855,41 +5495,48 @@ long FuncTestVerifyRctbStandbyUntilReplayDone(int conditionType)
   return !mismatch;
 }
 
-// 函数作用：执行RCTB功能状态用例；前置确认通过后触发RCTBR并持续判定。
+// 函数作用：执行RCTB功能状态用例；前置确认通过后触发UdpSendRCTAL并持续判定。
 // 流程：设置开关和场景输入 -> 确认真实CAN前置 -> arm后触发 -> 监控报警/请求 -> 清理环境。
-// 拖车场景仅抑制RCTB触发，系统状态=3为正常，开关反馈=2须保持，报警和制动请求=0。
-void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int conditionType)
+// 拖车场景仅抑制RCTB触发，系统状态=3为拖车场景预期值，开关反馈=2须保持，报警和制动请求=0。
+void FuncTestRunRctbFunctionStateCase(char caseId[],
+                                      char title[],
+                                      int conditionType)
 {
   long preconditionOk;
   long postFeedbackOk;
   long outputOk;
   long alarmOk;
   long previousSuppressVehicleSpeed;
+  long previousSuppressSteeringAngle;
   long suppressVehicleSpeed;
+  long scenarioInputsOk;
+  long positiveAlarmCase;
+  float targetSpeedKph;
   char condition[768];
   char expectation[768];
   char expectedStatus[512];
   char actualStatus[1024];
+  char vehicleInputsStatus[1024];
   char result[2048];
 
   preconditionOk = 0;
   postFeedbackOk = 0;
   outputOk = 0;
   alarmOk = 0;
-  // 仅明确验证车速阈值的RCTB场景接管车速；拖车和退出R档场景保留默认UDP车速。
-  suppressVehicleSpeed = (conditionType == kRctbFunctionActive) ||
-                         (conditionType == kRctbFunctionActiveTrailer) ||
-                         (conditionType == kRctbFunctionHighSpeed) ||
-                         (conditionType == kRctbFunctionDoorOpen) ||
-                         (conditionType == kRctbFunctionWheelDirectionInvalid);
+  scenarioInputsOk = 0;
+  positiveAlarmCase = FuncTestIsRctbPositiveAlarmCase(conditionType);
+  targetSpeedKph = FuncTestGetRctbScenarioSpeedKph(conditionType);
+  suppressVehicleSpeed = (targetSpeedKph >= 0.0);
 
   FuncTestSetBilingualCaseTitle(caseId, title);
-  // 公共入口已清除上一条case的车速抑制，RCTB只在本条需要时显式接管车速
+  FuncTestWaitForRctbCooldown();
   previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
+  previousSuppressSteeringAngle = @sysvar::UDP::SuppressSteeringAngle;
   if (suppressVehicleSpeed)
   {
     @sysvar::UDP::SuppressVehicleSpeed = 1;
   }
+  @sysvar::UDP::SuppressSteeringAngle = 1;
 
   SetTrailerConnectSts(0);
   ApplyRctbPrecondition(1, suppressVehicleSpeed);
@@ -4922,19 +5569,101 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
       break;
 
     case kRctbFunctionHighSpeed:
-      SetGwSpeedKph(15.0);
+      SetGwSpeedKph(20.0625);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-               "GW::VehicleSpeed=15.0km/h; ICC_DA_15::ICC_DA_15_BSDLCWSettingSt=1; "
-               "ICC_DA_15::ICC_DA_15_RCTARCTBWarnType=2");
+               "GW::VehicleSpeed=20.0625km/h(高于20km/h上限一个信号步长); 拖车模式关闭; 四门关闭; "
+               "HoodSts=0(关闭); 油门踏板=0%%; 方向盘角=0度; RCTB预期不报警");
+      break;
+
+    case kRctbFunctionSpeedBelowMin:
+      SetGwSpeedKph(0.9375);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=0.9375km/h(低于1km/h下限一个信号步长)；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期不报警");
+      break;
+
+    case kRctbFunctionSpeedMin:
+      SetGwSpeedKph(1.0);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=1.0km/h(下限)；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期报警并制动");
+      break;
+
+    case kRctbFunctionSpeedMinInside:
+      SetGwSpeedKph(1.0625);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=1.0625km/h(下限内侧一个信号步长)；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期报警并制动");
+      break;
+
+    case kRctbFunctionSpeedMaxInside:
+      SetGwSpeedKph(19.9375);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=19.9375km/h(上限内侧一个信号步长)；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期报警并制动");
+      break;
+
+    case kRctbFunctionSpeedMax:
+      SetGwSpeedKph(20.0);
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=20.0km/h(上限)；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期报警并制动");
+      break;
+
+    case kRctbFunctionGasPedalBelow:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=%.1f%%；方向盘角=0度；RCTB预期报警并制动",
+               FuncTestGetRctbScenarioGasPedal(conditionType));
+      break;
+
+    case kRctbFunctionGasPedalAt:
+    case kRctbFunctionGasPedalAbove:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=%.1f%%；方向盘角=0度；RCTB预期不报警",
+               FuncTestGetRctbScenarioGasPedal(conditionType));
+      break;
+
+    case kRctbFunctionSteeringPosBelow:
+    case kRctbFunctionSteeringNegBelow:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=%.4f度；RCTB预期报警并制动",
+               FuncTestGetRctbScenarioSteeringAngle(conditionType));
+      break;
+
+    case kRctbFunctionSteeringPosAt:
+    case kRctbFunctionSteeringPosAbove:
+    case kRctbFunctionSteeringNegAt:
+    case kRctbFunctionSteeringNegAbove:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；四门及前机盖关闭；"
+               "油门踏板=0%%；方向盘角=%.4f度；RCTB预期不报警",
+               FuncTestGetRctbScenarioSteeringAngle(conditionType));
       break;
 
     case kRctbFunctionDoorOpen:
       SetDoorStates(DOOR_FULL_OPEN, DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-               "GW::VehicleSpeed=5.0km/h; FLZCU_1::DrvDoorSts=2; "
-               "ICC_DA_15::ICC_DA_15_RCTARCTBWarnType=2");
+               "GW::VehicleSpeed=5.0km/h; 主驾门开启；其余三门和前机盖关闭；"
+               "拖车模式关闭；RCTB预期不报警");
+      break;
+
+    case kRctbFunctionPassengerDoorOpen:
+    case kRctbFunctionPassengerRearDoorOpen:
+    case kRctbFunctionDriverRearDoorOpen:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；单个车门开启；其余三门和前机盖关闭；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期不报警");
+      break;
+
+    case kRctbFunctionHoodOpen:
+      snprintf(condition, elcount(condition),
+               "点火开启；R档；车速=10km/h；拖车模式关闭；四门关闭；前机盖开启；"
+               "油门踏板=0%%；方向盘角=0度；RCTB预期不报警");
       break;
 
     case kRctbFunctionWheelDirectionInvalid:
@@ -4947,17 +5676,19 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
       break;
 
     case kRctbFunctionTrailer:
+      SetGwSpeedKph(10.0);
       SetTrailerConnectSts(1);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-               "GW::VehicleSpeed=沿用UDP回灌车速; TCM_1::TCM_1_TrailerSts=1");
+               "GW::VehicleSpeed=10.0km/h; TCM_1::TCM_1_TrailerSts=1");
       break;
 
     case kRctbFunctionLeaveReverse:
+      SetGwSpeedKph(10.0);
       SetActualGear(GEAR_D);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=1; "
-               "GW::VehicleSpeed=沿用UDP回灌车速");
+               "GW::VehicleSpeed=10.0km/h");
       break;
 
     default:
@@ -4965,50 +5696,56 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
       break;
   }
 
+  FuncTestWriteRctbScenarioInputs(conditionType);
   // 场景输入设置完成后发送RCTB开Warning and braking。
-  // 拖车模式下左右SysSt=3属于正常抑制状态，RCTA/RCTB开关反馈保持2(预警并制动)。
+  // 拖车模式下SysSt=3，RCTA/RCTB开关反馈保持2(预警并制动)。
   SetRctbSwitchOn();
   if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
   {
-    testStep("1.1 RCTB开关输入", "ICC_DA_15::ICC_DA_15_RCTARCTBWarnType=2；拖车模式下左右SysSt=3（正常抑制状态）、左右BSD/LCA主开关反馈=2、左右RCTA/RCTB开关反馈=2");
+    testStep("1.1 RCTB开关输入", "ICC_DA_15::ICC_DA_15_RCTARCTBWarnType=2；左右SysSt=3（系统故障）、左右BSD/LCA主开关反馈=2、左右RCTA/RCTB开关反馈=2");
   }
   else
   {
     testStep("1.1 RCTB开关状态", "ICC_DA_15::ICC_DA_15_RCTARCTBWarnType=2(Warning and braking)；期望RLCR_2_RCTARCTBONOFFSts=2、RRCR_2_RCTARCTBONOFFSts=2");
   }
+  scenarioInputsOk = FuncTestWaitRctbScenarioInputsStable(
+    conditionType, BSD_PRECOND_WAIT_MS);
   FuncTestReportConditionWithVehicleSpeed("1. 前置条件", condition);
-  // 在触发回灌前先检查真实CAN反馈；拖车模式只抑制功能触发，不改变系统状态和开关反馈。
+  // 在触发回灌前先检查真实CAN反馈；拖车模式要求左右SysSt=3并抑制功能触发，开关反馈保持原开启状态。
   if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
   {
-    testStep("1.2 RCTB拖车待机前置确认", "确认拖车模式已激活，左右SysSt=3（正常抑制状态）、BSD/LCA反馈=2、RCTA/RCTB反馈=2；满足后触发RCTBR并验证RCTB不触发");
-    preconditionOk = FuncTestVerifyRctbTrailerFeedback();
+    testStep("1.2 RCTB拖车待机前置确认", "确认VCC_1_CarMode=0、ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0；拖车模式已激活，左右SysSt=3（系统故障）、BSD/LCA反馈=2、RCTA/RCTB反馈=2；满足后触发RCTAL并验证RCTB不触发");
+    preconditionOk = scenarioInputsOk && FuncTestVerifyRctbTrailerFeedback();
     if (preconditionOk && (conditionType == kRctbFunctionActiveTrailer))
       preconditionOk = FuncTestWaitRctbAlarmBaselineZero(BSD_PRECOND_WAIT_MS);
   }
   else
   {
-    testStep("1.2 RCTB真实前置确认", "确认左右系统状态=1、BSD/LCA开启=2、左右RCTA/RCTB开启=2；ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0、AEBdecAvailable=1，且左右RCTBWarn/RCTBReq=0连续稳定后，才允许触发RCTBR");
-    preconditionOk = FuncTestVerifyRctbFunctionFeedback();
+    testStep("1.2 RCTB前置状态确认", "确认车辆输入、左右系统状态=1、BSD/LCA开启=2、左右RCTA/RCTB开启=2；VCC_1_CarMode=0(正常模式)；ABS_ESP_1_ABSActive=0(未激活)、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0、AEBdecAvailable=1，且左右RCTBWarn/RCTBReq=0连续稳定后，才允许触发RCTAL");
+    preconditionOk = scenarioInputsOk && FuncTestVerifyRctbFunctionFeedback();
     if (preconditionOk)
     {
-      // 仅在触发RCTBR前确认报警基线；回灌结束后的功能反馈复核不重复等待报警清零
+      // 仅在触发RCTAL前确认报警基线；回灌结束后的功能反馈复核不重复等待报警清零
       preconditionOk = FuncTestWaitRctbAlarmBaselineZero(BSD_PRECOND_WAIT_MS);
     }
   }
+  FuncTestFormatRctbVehicleInputStatus(vehicleInputsStatus);
   FuncTestReportSignalSnapshot("1.3 RCTB前置信号快照");
   if (preconditionOk)
   {
     if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
     {
       testStepPass("1.2 RCTB拖车待机前置确认",
-                   "期望结果：拖车模式下左右SysSt=3（正常抑制状态）、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2\n"
-                   "实际结果：拖车待机前置已确认，允许回灌并验证RCTB不触发");
+                   "期望结果：VCC_1_CarMode=0、ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0；左右SysSt=3、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2；拖车模式下RCTB不触发\n"
+                   "实际结果：%s；拖车待机前置已确认，允许回灌并验证RCTB不触发",
+                   vehicleInputsStatus);
     }
     else
     {
-      testStepPass("1.2 RCTB真实前置确认",
-                   "期望结果：真实CAN前置满足要求且左右RCTBWarn/RCTBReq=0\n"
-                   "实际结果：前置反馈和报警基线已稳定，允许开始RCTBR回灌");
+      testStepPass("1.2 RCTB前置状态确认",
+                    "期望结果：VCC_1_CarMode=0、ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0、AEBdecAvailable=1；左右系统状态=1，BSD/RCTA-RCTB反馈=2；左右RCTBWarn/RCTBReq=0\n"
+                   "实际结果：%s；前置反馈和报警基线已稳定，允许开始RCTB回灌",
+                   vehicleInputsStatus);
     }
   }
   else
@@ -5016,14 +5753,17 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
     if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
     {
       testStepFail("1.2 RCTB拖车待机前置确认",
-                   "期望结果：拖车模式下左右SysSt=3（正常抑制状态）、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2\n"
-                   "实际结果：拖车待机前置未满足，未触发RCTBR");
+                   "期望结果：VCC_1_CarMode=0、ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0；左右SysSt=3、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2；拖车模式下RCTB不触发\n"
+                   "实际结果：车辆输入稳定=%ld；%s；拖车待机前置未满足，未触发UDP回灌",
+                   scenarioInputsOk, vehicleInputsStatus);
     }
     else
     {
-      testStepFail("1.2 RCTB真实前置确认",
-                   "期望结果：真实CAN前置满足要求且左右RCTBWarn/RCTBReq=0\n"
-                   "实际结果：前置反馈或报警基线未满足；RCTBWarn(L/R)=%ld/%ld，RCTBReq(L/R)=%ld/%ld；未触发RCTBR",
+      testStepFail("1.2 RCTB前置状态确认",
+                    "期望结果：VCC_1_CarMode=0、ABS_ESP_1_ABSActive=0、ABS_ESP_1_VDCActive=0、ABS_ESP_1_TCSActive=0、AEBdecAvailable=1；左右系统状态=1，BSD/RCTA-RCTB反馈=2；左右RCTBWarn/RCTBReq=0\n"
+                   "实际结果：车辆输入稳定=%ld；%s；前置反馈或报警基线未满足；"
+                   "RCTBWarn(L/R)=%ld/%ld，RCTBReq(L/R)=%ld/%ld；未触发UDP回灌",
+                   scenarioInputsOk, vehicleInputsStatus,
                    FuncTestGetLeftRctbWarn(),
                    FuncTestGetRightRctbWarn(),
                    FuncTestGetLeftRctbReq(),
@@ -5033,36 +5773,36 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
 
   if (preconditionOk)
   {
-    testStep("2. RCTBR回灌触发", "完成500ms arm后发送@sysvar::UDP::UdpSendRCTBR=1；上升沿后立即进入首轮真实CAN采样");
+    testStep("2. RCTAL回灌触发", "完成500ms arm后发送@sysvar::UDP::UdpSendRCTAL=1；上升沿后立即进入首轮真实CAN采样");
 
-    if (conditionType == kRctbFunctionActive)
+    if (positiveAlarmCase)
     {
-      testStep("3. 左右RCTB报警判定",
-                "从RCTBR上升沿后立即持续检查左右RCTBWarn=1且左右RCTBReq=1同周期成立，直到回灌结束；未同时达到Warn/Req、任一信号变非1后再恢复或回灌超时均FAIL。失败时打印GW::Timestamp");
+      testStep("3. 单侧RCTB报警判定",
+                "从RCTAL上升沿后持续检查RLCR_2_RCTBWarn=1、RRCR_2_RCTBWarn=0、RLCR_2_RCTBReq=1、RRCR_2_RCTBReq=0同周期成立，直至回灌结束；条件未成立、输出中断或回灌超时均FAIL。失败时打印GW::Timestamp");
     }
     else
     {
       if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
       {
         testStep("3. RCTB待机判定",
-                 "从RCTBR上升沿后持续检查左右SysSt=3（正常抑制状态）、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2，且左右RCTBWarn/RCTBReq均为0");
+                 "从RCTAL上升沿后持续检查左右SysSt=3、左右BSD/LCA反馈=2、左右RCTA/RCTB反馈=2，且左右RCTBWarn/RCTBReq均为0");
       }
       else
       {
         testStep("3. RCTB待机判定",
-                 "从RCTBR上升沿后立即持续检查左右RCTBWarn=0、左右RCTBReq=0；任一非零即FAIL。回灌期间持续保持本case的档位、车门、拖车和轮速方向条件");
+                 "从RCTAL上升沿后立即持续检查左右RCTBWarn=0、左右RCTBReq=0；任一非零即FAIL。回灌期间持续保持本case的档位、车门、拖车和轮速方向条件");
       }
     }
 
-    // arm阶段只做触发前稳定；置高后不再调用含500ms等待的StartReplayRCTBR。
-    FuncTestArmRctbrReplay(conditionType);
-    @sysvar::UDP::UdpSendRCTBR = 1;
+    // arm阶段只做触发前稳定；置高后不再调用含500ms等待的启动函数。
+    FuncTestArmRctbReplay(conditionType);
+    FuncTestWriteRctbReplayTrigger(1);
 
-    if (conditionType == kRctbFunctionActive)
+    if (positiveAlarmCase)
     {
-      alarmOk = FuncTestVerifyRctbDualRadarWarnUntilReplayDone(conditionType);
+      alarmOk = FuncTestVerifyRctbLeftRadarWarnUntilReplayDone(conditionType);
       snprintf(expectedStatus, elcount(expectedStatus),
-               "左右RCTBWarn=1且左右RCTBReq=1，四个信号同周期成立并持续到回灌结束");
+               "RLCR_2_RCTBWarn=1；RRCR_2_RCTBWarn=0；RLCR_2_RCTBReq=1；RRCR_2_RCTBReq=0");
       snprintf(actualStatus, elcount(actualStatus),
                "RLCR_2_RCTBWarn=%d；RRCR_2_RCTBWarn=%d；"
                "RLCR_2_RCTBReq=%d；RRCR_2_RCTBReq=%d",
@@ -5073,14 +5813,14 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
         snprintf(result, elcount(result),
                  "期望结果：%s\n实际结果：%s；全程监测通过，未发现报警/制动请求中断",
                  expectedStatus, actualStatus);
-        testStepPass("3. 左右RCTB报警判定", result);
+        testStepPass("3. 单侧RCTB报警判定", result);
       }
       else
       {
         snprintf(result, elcount(result),
                  "期望结果：%s\n实际结果：%s；判定过程：%s",
                  expectedStatus, actualStatus, gReplayAlarmInterruptionSignal);
-        testStepFail("3. 左右RCTB报警判定", result);
+        testStepFail("3. 单侧RCTB报警判定", result);
       }
     }
     else
@@ -5090,7 +5830,7 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
           (conditionType == kRctbFunctionActiveTrailer))
       {
         snprintf(expectedStatus, elcount(expectedStatus),
-                 "拖车模式下左右SysSt=3（正常抑制状态）；左右BSD反馈=2；左右RCTA/RCTB反馈=2；左右RCTBWarn和RCTBReq=0");
+                 "左右SysSt=3；左右BSD反馈=2；左右RCTA/RCTB反馈=2；拖车模式下左右RCTBWarn和RCTBReq=0");
       }
       else
       {
@@ -5140,22 +5880,22 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
   }
   else
   {
-    FuncTestReleaseRctbrReplayPulse();
-    testStepWarning("2. RCTBR回灌未执行", "由于1.2前置真实CAN反馈未满足，已跳过UDP回灌及报警判定");
+    FuncTestReleaseRctbReplayPulse();
+    testStepWarning("2. RCTAL回灌未执行", "由于1.2前置真实CAN反馈未满足，已跳过UDP回灌及报警判定");
   }
 
-  if (conditionType == kRctbFunctionActive)
+  if (positiveAlarmCase)
   {
     snprintf(expectation, elcount(expectation),
              "RLCR_1_SysSt=1; RRCR_1_SysSt=1; "
              "RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2; "
              "RLCR_2_RCTARCTBONOFFSts=2; RRCR_2_RCTARCTBONOFFSts=2; "
-              "回灌期间左右RCTBWarn=1且左右RCTBReq=1同周期成立(RCTB报警并制动)");
+              "回灌期间RLCR_2_RCTBWarn=1、RRCR_2_RCTBWarn=0、RLCR_2_RCTBReq=1、RRCR_2_RCTBReq=0(RCTB单侧报警并制动)");
   }
   else if ((conditionType == kRctbFunctionTrailer) || (conditionType == kRctbFunctionActiveTrailer))
   {
     snprintf(expectation, elcount(expectation),
-             "TCM_1::TCM_1_TrailerSts=1; RLCR_1_SysSt=3(拖车模式正常); RRCR_1_SysSt=3(拖车模式正常); RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2; "
+             "TCM_1::TCM_1_TrailerSts=1; RLCR_1_SysSt=3(系统故障); RRCR_1_SysSt=3(系统故障); RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2; "
              "RLCR_2_RCTARCTBONOFFSts=2(预警并制动); RRCR_2_RCTARCTBONOFFSts=2(预警并制动); "
               "回灌期间左右RCTBWarn=0、左右RCTBReq=0(功能受抑制，系统和开关状态保持开启)");
   }
@@ -5187,16 +5927,22 @@ void FuncTestRunRctbFunctionStateCase(char caseId[], char title[], int condition
   if (outputOk) testStepPass("4. RCTB最终CAN输出判定", result);
   else testStepFail("4. RCTB最终CAN输出判定", result);
 
-  FuncTestReleaseRctbrReplayPulse();
+  FuncTestReleaseRctbReplayPulse();
   // 置低触发变量不等价于停止已启动的UDP回灌；始终发送STOP保证用例独立。
   StopReplay();
   SetTrailerConnectSts(0);
   CloseAllDoors();
   SetActualGear(GEAR_D);
   SetGwSpeedKph(0.0);
+  FuncTestSetRctbHoodSts(DOOR_CLOSED);
+  FuncTestSetRctbGasPedal(0.0);
+  @sysvar::GW::SteeringAngle = 0.0;
   FuncTestWriteDriverSeatBeltSts(0); // 恢复主驾安全带未系状态，避免影响后续用例
   FuncTestSetRctbWheelDirections(2);
+  FuncTestWriteAbsActive(0);
+  FuncTestWriteCarMode(0);
   @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
+  @sysvar::UDP::SuppressSteeringAngle = previousSuppressSteeringAngle;
   StopToLogging();
 }
 // 函数作用：验证目标功能的真实CAN反馈，并返回成功或失败结果。
@@ -5210,8 +5956,8 @@ long FuncTestVerifyRcwTrailerPrecondition(long timeoutMs)
   while (elapsed < timeoutMs)
   {
     if ((FuncTestGetTrailerConnectSts() == 1) &&
-        (FuncTestGetLeftSysSt() == kTrailerSysSt) &&
-        (FuncTestGetRightSysSt() == kTrailerSysSt) &&
+        (FuncTestGetLeftSysSt() == kBsdSysStFault) &&
+        (FuncTestGetRightSysSt() == kBsdSysStFault) &&
         (FuncTestGetLeftRcwFeedback() == RCW_FUNC_ON) &&
         (FuncTestGetRightRcwFeedback() == RCW_FUNC_ON))
     {
@@ -5232,21 +5978,86 @@ long FuncTestVerifyRcwTrailerPrecondition(long timeoutMs)
 }
 
 
-// 函数作用：标识RCW回灌期间必须保持不报警的场景。
+// 确认RCW目标档位、车速和拖车状态连续稳定。
+long FuncTestWaitRcwVehicleInputs(int expectedGear,
+                                  float expectedSpeedKph,
+                                  int expectedTrailerMode,
+                                  long timeoutMs)
+{
+  long elapsed;
+  long holdMs;
+  float toleranceKph;
+  float gwSpeedKph;
+  float canSpeedKph;
+
+  elapsed = 0;
+  holdMs = 0;
+  toleranceKph = 0.03125;
+  while (elapsed < timeoutMs)
+  {
+    gwSpeedKph = FuncTestGetVehicleSpeedKph();
+    canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+    if ((FuncTestGetFuelVehPowerMode() == KEY_ON) &&
+        (FuncTestGetActualGear() == expectedGear) &&
+        (FuncTestGetTrailerConnectSts() == expectedTrailerMode) &&
+        (gwSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+        (gwSpeedKph <= (expectedSpeedKph + toleranceKph)) &&
+        (canSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+        (canSpeedKph <= (expectedSpeedKph + toleranceKph)))
+    {
+      if (holdMs >= BSD_PRECOND_HOLD_MS)
+      {
+        return 1;
+      }
+      holdMs = holdMs + BSD_POLL_MS;
+    }
+    else
+    {
+      holdMs = 0;
+    }
+    testWaitForTimeout(BSD_POLL_MS);
+    elapsed = elapsed + BSD_POLL_MS;
+  }
+  return 0;
+}
+
 long FuncTestIsRcwNoAlarmCase(int conditionType)
 {
   return ((conditionType == kRcwFunctionReverseGear) ||
           (conditionType == kRcwFunctionTrailer) ||
           (conditionType == kRcwFunctionSpeed0) ||
-          (conditionType == kRcwFunctionSpeed5) ||
+          (conditionType == kRcwFunctionSpeedBelow15) ||
           (conditionType == kRcwFunctionSpeedDown9) ||
           (conditionType == kRcwFunctionSpeedDown0));
 }
 
 // 函数作用：RCWL回灌期间持续确认RCW不激活。
 // 判定规则：左右RCWWarn必须全程为0；系统状态或RCW开关反馈偏离期望同样FAIL。
+long FuncTestRcwVehicleInputsMatch(int expectedGear,
+                                   float expectedSpeedKph,
+                                   int expectedTrailerMode)
+{
+  float toleranceKph;
+  float gwSpeedKph;
+  float canSpeedKph;
+
+  toleranceKph = 0.03125;
+  gwSpeedKph = FuncTestGetVehicleSpeedKph();
+  canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+  return (FuncTestGetFuelVehPowerMode() == KEY_ON) &&
+         (FuncTestGetActualGear() == expectedGear) &&
+         (FuncTestGetTrailerConnectSts() == expectedTrailerMode) &&
+         (gwSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+         (gwSpeedKph <= (expectedSpeedKph + toleranceKph)) &&
+         (canSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+         (canSpeedKph <= (expectedSpeedKph + toleranceKph));
+}
+
 long FuncTestMonitorRcwNoAlarmUntilReplayDone(int expectedSysSt,
                                                int expectedRcwFuncSt,
+                                               int expectedGear,
+                                               float expectedSpeedKph,
+                                               int expectedTrailerMode,
                                                char failure[])
 {
   long elapsed;
@@ -5276,17 +6087,30 @@ long FuncTestMonitorRcwNoAlarmUntilReplayDone(int expectedSysSt,
     rcwWarnValue = FuncTestGetLeftRcwWarn();
     rightRcwWarnValue = FuncTestGetRightRcwWarn();
 
+    if (!FuncTestRcwVehicleInputsMatch(expectedGear,
+                                       expectedSpeedKph,
+                                       expectedTrailerMode) && !mismatch)
+    {
+      mismatch = 1;
+      snprintf(failure, 1024,
+               "RCWL回灌期间车辆输入偏离：期望点火=2、档位=%d、车速=%.4f km/h、拖车=%d；实际点火=%ld、档位=%ld、GW/CAN车速=%.4f/%.4f km/h、拖车=%ld，GW::Timestamp=%.6f",
+               expectedGear, expectedSpeedKph, expectedTrailerMode,
+               FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+               FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+               FuncTestGetTrailerConnectSts(), currentTimestamp);
+    }
     if (((FuncTestGetLeftSysSt() != expectedSysSt) ||
          (FuncTestGetRightSysSt() != expectedSysSt) ||
-         ((expectedSysSt == kTrailerSysSt) &&
-          (FuncTestGetTrailerConnectSts() != 1)) ||
+         (expectedTrailerMode && (FuncTestGetTrailerConnectSts() != 1)) ||
          (FuncTestGetLeftRcwFeedback() != expectedRcwFuncSt) ||
          (FuncTestGetRightRcwFeedback() != expectedRcwFuncSt)) && !mismatch)
     {
       mismatch = 1;
       snprintf(failure, 1024,
-               "RCWL回灌状态中断：期望SysSt(L/R)=%d/%d、RCWONOFFSts(L/R)=%d/%d；实际SysSt(L/R)=%d/%d、RCWONOFFSts(L/R)=%d/%d，GW::Timestamp=%.6f",
+               "RCWL回灌状态中断：期望TrailerSts=%d、SysSt(L/R)=%d/%d、RCWONOFFSts(L/R)=%d/%d；实际TrailerSts=%d、SysSt(L/R)=%d/%d、RCWONOFFSts(L/R)=%d/%d，GW::Timestamp=%.6f",
+               expectedTrailerMode,
                expectedSysSt, expectedSysSt, expectedRcwFuncSt, expectedRcwFuncSt,
+               FuncTestGetTrailerConnectSts(),
                FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
                FuncTestGetLeftRcwFeedback(), FuncTestGetRightRcwFeedback(),
                currentTimestamp);
@@ -5347,7 +6171,10 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
   long checkNoAlarm;
   long checkAlarm;
   long previousSuppressVehicleSpeed;
-  long suppressVehicleSpeed;
+  long inputOk;
+  int expectedGear;
+  int expectedTrailerMode;
+  float expectedSpeedKph;
   char condition[512];
   char expectation[1024];
   char expectedStatus[512];
@@ -5356,32 +6183,31 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
   char result[2048];
   char replayFailure[1024];
   replayNoAlarmOk = 1;
+  expectedGear = GEAR_D;
+  expectedSpeedKph = 0.0;
+  expectedTrailerMode = trailerMode ? 1 : 0;
   replayAlarmOk = 1;
   checkNoAlarm = trailerMode || FuncTestIsRcwNoAlarmCase(conditionType);
-  // BSD_01030014_05: 15 km/h activates RCW, so RCWL replay must produce C2 alarm.
+  // RCW正向场景覆盖15 km/h触发边界及其上方一个信号步长。
   checkAlarm = !trailerMode &&
                ((conditionType == kRcwFunctionSpeed15) ||
                 (conditionType == kRcwFunctionTurnSignal) ||
-                (conditionType == kRcwFunctionHazardLight));
-  // 拖车场景SysSt=3为正常抑制状态，开关反馈保持开启，仅要求报警不触发。
-  // 车速由默认UDP回灌提供。
-  suppressVehicleSpeed = (conditionType != kRcwFunctionTrailer);
+                (conditionType == kRcwFunctionHazardLight) ||
+                (conditionType == kRcwFunctionSpeedAbove15));
+  // 拖车场景要求左右SysSt=3，开关反馈保持开启，功能报警应受抑制。
 
   FuncTestSetBilingualCaseTitle(caseId, title);
-  // 公共入口已清除上一条case的车速抑制，RCW只在本条需要时显式接管车速
+  // 固定本条RCW用例的目标车速，避免UDP回灌覆盖输入。
   previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
-  if (suppressVehicleSpeed)
-  {
-    @sysvar::UDP::SuppressVehicleSpeed = 1;
-  }
+  @sysvar::UDP::SuppressVehicleSpeed = 1;
 
-  // 双闪用例必须有DBC中的真实可写输入，禁止以空实现或左右转向灯替代
+  // 双闪通过左右转向灯信号同时置位模拟，不依赖单独的双闪信号。
   if ((conditionType == kRcwFunctionHazardLight) &&
       !IsBcmHazardLightInjectionSupported())
   {
     testStepFail("0. 双闪场景注入阻断",
-                 "期望结果：当前DBC提供可写入的真实双闪灯输入信号\n"
-                 "实际结果：未找到该输入信号；已阻止双闪场景执行，补齐BSD_01030014_07信号后方可自动化");
+                 "期望结果：左右转向灯输入可写入并可同时置位以模拟双闪\n"
+                 "实际结果：左右转向灯输入不可用；已阻止双闪场景执行");
     @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
     StopReplay();
     StopToLogging();
@@ -5395,79 +6221,99 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
   switch (conditionType)
   {
     case kRcwFunctionReverseGear:
-      SetGwSpeedKph(15.0);
+      expectedSpeedKph = 15.0;
+      expectedGear = GEAR_R;
+      SetGwSpeedKph(expectedSpeedKph);
       SetActualGear(GEAR_R);
       snprintf(condition, elcount(condition),
-               "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=9(R; "
-               "GW::VehicleSpeed=15.0km/h; ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=9(R);"
+               "GW::VehicleSpeed=15.0000km/h; TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionTrailer:
-      SetGwSpeedKph(15.0);
+      expectedSpeedKph = 15.0;
+      expectedTrailerMode = 1;
+      SetGwSpeedKph(expectedSpeedKph);
       SetTrailerConnectSts(1);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=15.0km/h; TCM_1::TCM_1_TrailerSts=1(拖车模式开启);"
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed=15.0000km/h; TCM_1::TCM_1_TrailerSts=1(拖车模式开启);"
+               "RCW开关=开启");
       break;
 
     case kRcwFunctionSpeed0:
+      expectedSpeedKph = 0.0;
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=0.0km/h; ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed=0.0000km/h; TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
-    case kRcwFunctionSpeed5:
-      SetGwSpeedKph(5.0);
+    case kRcwFunctionSpeedBelow15:
+      expectedSpeedKph = 14.9375;
+      SetGwSpeedKph(expectedSpeedKph);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=0.0km/h增加到5.0km/h; "
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed=14.9375km/h（低于阈值一个信号步长）; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionSpeed15:
+      expectedSpeedKph = 15.0;
       SetGwSpeedKph(5.0);
-      SetGwSpeedKph(15.0);
+      SetGwSpeedKph(expectedSpeedKph);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=0.0km/h增加到15.0km/h; "
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed由0升至15.0000km/h（达到触发阈值）; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
+      break;
+
+    case kRcwFunctionSpeedAbove15:
+      expectedSpeedKph = 15.0625;
+      SetGwSpeedKph(expectedSpeedKph);
+      snprintf(condition, elcount(condition),
+               "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
+               "GW::VehicleSpeed=15.0625km/h（高于阈值一个信号步长）; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionTurnSignal:
-      SetGwSpeedKph(15.0);
+      expectedSpeedKph = 15.0;
+      SetGwSpeedKph(expectedSpeedKph);
       SetBcmTurnSignals(1, 0);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=15.0km/h; FLZCU_1::LHTurnlightSts=1(Active); "
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed=15.0000km/h; FLZCU_1::LHTurnlightSts=1(Active); "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionHazardLight:
-      SetGwSpeedKph(15.0);
+      expectedSpeedKph = 15.0;
+      SetGwSpeedKph(expectedSpeedKph);
       SetBcmHazardLight(1);
       snprintf(condition, elcount(condition),
-                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-                "GW::VehicleSpeed=15.0km/h; 双闪灯真实输入已注入; "
-                "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
+               "GW::VehicleSpeed=15.0000km/h; FLZCU_1::LHTurnlightSts=1、RHTurnlightSts=1（双闪）; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionSpeedDown9:
+      expectedSpeedKph = 9.0;
       SetGwSpeedKph(15.0);
-      SetGwSpeedKph(9.0);
+      SetGwSpeedKph(expectedSpeedKph);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=15.0km/h降低到9.0km/h; "
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed由15.0000km/h降至9.0000km/h; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     case kRcwFunctionSpeedDown0:
+      expectedSpeedKph = 0.0;
       SetGwSpeedKph(15.0);
-      SetGwSpeedKph(0.0);
+      SetGwSpeedKph(expectedSpeedKph);
       snprintf(condition, elcount(condition),
                "FLZCU_9::FuelVehPowerMode=2(IGN-ON); FLZCU_28::ActualGear=1(D);"
-               "GW::VehicleSpeed=15.0km/h降低到0.0km/h; "
-               "ICC_DA_15::ICC_DA_15_RCWSettingSt=1(RCW开关开启)");
+               "GW::VehicleSpeed由15.0000km/h降至0.0000km/h; "
+               "TCM_1::TCM_1_TrailerSts=0; RCW开关=开启");
       break;
 
     default:
@@ -5477,7 +6323,7 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
 
   if (trailerMode) SetTrailerConnectSts(1);
   FuncTestReportConditionWithVehicleSpeed("1. 前置条件", condition);
-  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为拖车模式下正常状态；RCW开关反馈保持开启");
+  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；RCW开关反馈保持开启");
   if (checkNoAlarm)
   {
     testStep("1.1 RCW不激活期间",
@@ -5488,13 +6334,54 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
     testStep("1.1 RCW激活报警期间",
              "RCWL回灌期间持续检测RLCR_2_RCWWarn=2(C2报警)；未达、报警2->0->2中断或回灌超时均FAIL并打印GW::Timestamp");
   }
-  if ((conditionType == kRcwFunctionTrailer) || trailerMode)
+  inputOk = FuncTestWaitRcwVehicleInputs(expectedGear, expectedSpeedKph,
+                                        expectedTrailerMode, BSD_PRECOND_WAIT_MS);
+  if (inputOk)
   {
-    outputOk = FuncTestVerifyRcwTrailerPrecondition(BSD_PRECOND_WAIT_MS);
+    testStepPass("1.2 RCW车辆输入稳定确认",
+                 "期望结果：点火状态=2(ON)，档位=%d（1=D档，9=R档），GW/CAN车速=%.4f km/h，拖车状态=%d（0=关闭，1=开启）；连续稳定\n"
+                 "实际结果：点火状态=%ld，档位=%ld（1=D档，9=R档），GW车速=%.4f km/h，CAN车速=%.4f km/h，拖车状态=%ld（0=关闭，1=开启）",
+                 expectedGear, expectedSpeedKph, expectedTrailerMode,
+                 FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+                 FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+                 FuncTestGetTrailerConnectSts());
+    if ((conditionType == kRcwFunctionTrailer) || trailerMode)
+    {
+      outputOk = FuncTestVerifyRcwTrailerPrecondition(BSD_PRECOND_WAIT_MS);
+    }
+    else
+    {
+      outputOk = VerifyRcwPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+    }
+    if (outputOk)
+    {
+      testStepPass("1.3 RCW雷达及开关反馈确认",
+                   "期望结果：左右SysSt=%d；左右RCW开关反馈=2(开启)\n"
+                   "实际结果：左右SysSt=%ld/%ld；左右RCW开关反馈=%ld/%ld",
+                   expectedTrailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
+                   FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
+                   FuncTestGetLeftRcwFeedback(), FuncTestGetRightRcwFeedback());
+    }
+    else
+    {
+      testStepFail("1.3 RCW雷达及开关反馈确认",
+                   "期望结果：左右SysSt=%d；左右RCW开关反馈=2(开启)\n"
+                   "实际结果：左右SysSt=%ld/%ld；左右RCW开关反馈=%ld/%ld",
+                   expectedTrailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
+                   FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
+                   FuncTestGetLeftRcwFeedback(), FuncTestGetRightRcwFeedback());
+    }
   }
   else
   {
-    outputOk = VerifyRcwPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+    outputOk = 0;
+    testStepFail("1.2 RCW车辆输入稳定确认",
+                 "期望结果：点火状态=2(ON)，档位=%d（1=D档，9=R档），GW/CAN车速=%.4f km/h，拖车状态=%d（0=关闭，1=开启）；连续稳定\n"
+                 "实际结果：点火状态=%ld，档位=%ld（1=D档，9=R档），GW车速=%.4f km/h，CAN车速=%.4f km/h，拖车状态=%ld（0=关闭，1=开启）",
+                 expectedGear, expectedSpeedKph, expectedTrailerMode,
+                 FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+                 FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+                 FuncTestGetTrailerConnectSts());
   }
   if (outputOk && (conditionType != kRcwFunctionTrailer))
   {
@@ -5572,9 +6459,12 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
       testStep("2.1 RCW不激活全程判定",
                "从RCWL触发后立即持续检查RLCR_2_RCWWarn=0，直到回灌结束");
       replayNoAlarmOk = FuncTestMonitorRcwNoAlarmUntilReplayDone(
-                                                                   ((conditionType == kRcwFunctionTrailer) || trailerMode) ? kTrailerSysSt : BSD_SYS_ST_ON,
-                                                                   RCW_FUNC_ON,
-                                                                   replayFailure);
+                                                                    ((conditionType == kRcwFunctionTrailer) || trailerMode) ? kBsdSysStFault : BSD_SYS_ST_ON,
+                                                                    RCW_FUNC_ON,
+                                                                    expectedGear,
+                                                                    expectedSpeedKph,
+                                                                    expectedTrailerMode,
+                                                                    replayFailure);
       replayCompleteOk = gReplayPlaybackEnded;
       if (replayCompleteOk && replayNoAlarmOk)
       {
@@ -5644,12 +6534,12 @@ void FuncTestRunRcwFunctionStateCaseEx(char caseId[], char title[], int conditio
     if (checkNoAlarm)
     {
       snprintf(expectation, elcount(expectation),
-                "RLCR_1_SysSt=3(拖车模式正常); RRCR_1_SysSt=3(拖车模式正常); RLCR_2_RCWONOFFSts=2; RRCR_2_RCWONOFFSts=2; RLCR_2_RCWWarn=0(无报警)");
+                "RLCR_1_SysSt=3(系统故障); RRCR_1_SysSt=3(系统故障); RLCR_2_RCWONOFFSts=2; RRCR_2_RCWONOFFSts=2; RLCR_2_RCWWarn=0(无报警)");
     }
     else
     {
       snprintf(expectation, elcount(expectation),
-                "RLCR_1_SysSt=3(拖车模式正常); RRCR_1_SysSt=3(拖车模式正常); RLCR_2_RCWONOFFSts=2; RRCR_2_RCWONOFFSts=2");
+                "RLCR_1_SysSt=3(系统故障); RRCR_1_SysSt=3(系统故障); RLCR_2_RCWONOFFSts=2; RRCR_2_RCWONOFFSts=2");
     }
   }
   else
@@ -5786,60 +6676,156 @@ void FuncTestRunDefaultSwitchCase(char caseId[], char title[])
   StopToLogging();
 }
 
+// 函数作用：报告并验证GW和CAN车速固定为0 km/h。
+long FuncTestVerifyAndReportVehicleSpeedZero()
+{
+  long elapsed;
+  long holdMs;
+  long speedOk;
+  float gwSpeedKph;
+  float canSpeedKph;
+
+  elapsed = 0;
+  holdMs = 0;
+  speedOk = 0;
+  gwSpeedKph = 0.0;
+  canSpeedKph = 0.0;
+  while (elapsed < BSD_PRECOND_WAIT_MS)
+  {
+    gwSpeedKph = FuncTestGetVehicleSpeedKph();
+    canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+    if ((gwSpeedKph == 0.0) && (canSpeedKph == 0.0))
+    {
+      if (holdMs >= BSD_PRECOND_HOLD_MS)
+      {
+        speedOk = 1;
+        break;
+      }
+      holdMs = holdMs + BSD_POLL_MS;
+    }
+    else
+    {
+      holdMs = 0;
+    }
+    testWaitForTimeout(BSD_POLL_MS);
+    elapsed = elapsed + BSD_POLL_MS;
+  }
+
+  gwSpeedKph = FuncTestGetVehicleSpeedKph();
+  canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+  if ((gwSpeedKph != 0.0) || (canSpeedKph != 0.0)) speedOk = 0;
+  if (speedOk)
+  {
+    testStepPass("车速固定确认", "期望结果：GW和CAN车速均为0.0 km/h\n实际结果：GW=%.4f km/h；CAN=%.4f km/h", gwSpeedKph, canSpeedKph);
+  }
+  else
+  {
+    testStepFail("车速固定确认", "期望结果：GW和CAN车速均为0.0 km/h\n实际结果：GW=%.4f km/h；CAN=%.4f km/h", gwSpeedKph, canSpeedKph);
+  }
+  return speedOk;
+}
 // 函数作用：执行指定测试场景的完整自动化流程。
 void FuncTestRunTrailerModeCase(char caseId[], char title[], int trailerConnected)
 {
   long outputOk;
+  long speedOk;
+  long previousSuppressVehicleSpeed;
 
   FuncTestSetBilingualCaseTitle(caseId, title);
+  previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
+  @sysvar::UDP::SuppressVehicleSpeed = 1;
   ApplyBsdPrecondition();
+  SetGwSpeedKph(0.0);
+
   SetTrailerConnectSts(trailerConnected);
   if (trailerConnected)
   {
     testStep("1. 前置条件", "FLZCU_9::FuelVehPowerMode=2；TCM_1::TCM_1_TrailerSts=1（拖车模式开启）");
     outputOk = FuncTestVerifyBsdLcaTrailerPrecondition(BSD_PRECOND_WAIT_MS);
+    speedOk = FuncTestVerifyAndReportVehicleSpeedZero();
+    if (!speedOk) outputOk = 0;
 
-    FuncTestReportPreconditionCase("拖车模式下左右SysSt=3（功能抑制，状态正常）；左右BSD反馈均为2（开启）。", outputOk);
+    FuncTestReportPreconditionCase("拖车模式激活；左右SysSt=3（系统故障）；左右BSD反馈均为2（开启）。", outputOk);
   }
   else
   {
     testStep("1. 前置条件", "FLZCU_9::FuelVehPowerMode=2；TCM_1::TCM_1_TrailerSts=0（拖车模式关闭）");
     outputOk = VerifyBsdPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+    speedOk = FuncTestVerifyAndReportVehicleSpeedZero();
+    if (!speedOk) outputOk = 0;
     FuncTestReportPreconditionCase("左右雷达系统状态均为1（正常）；左右BSD反馈均为2（开启）。", outputOk);
   }
   SetTrailerConnectSts(0);
   testStep("3. 环境恢复", "已解除拖车状态并恢复默认测试环境");
   FuncTestReportSignalSnapshot("3.1 环境恢复信号快照");
   StopToLogging();
+  @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
 }
 
 // 函数作用：执行指定测试场景的完整自动化流程。
 void FuncTestRunDowReverseDoorCaseEx(char caseId[], char title[], int trailerMode)
 {
   long outputOk;
+  char preconditionFailure[512];
 
   FuncTestSetBilingualCaseTitle(caseId, title);
   SetTrailerConnectSts(0);
   gDowTrailerStateFailure[0] = 0;
+  preconditionFailure[0] = 0;
   ApplyDowPrecondition(KEY_ON);
   SetActualGear(GEAR_R);
   SetDoorStates(DOOR_FULL_OPEN, DOOR_CLOSED, DOOR_CLOSED, DOOR_CLOSED);
   if (trailerMode)
   {
     SetTrailerConnectSts(1);
-    testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为拖车模式下正常状态；DOW开关及反馈保持开启");
+    testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；DOW开关及反馈保持开启");
   }
   testStep("1. 前置条件", "点火开启；倒挡；期望车速=0.0 km/h；实际GW/CAN车速=%.1f/%.1f km/h；主驾门全开；DOW开关开启",
            FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph());
   if (trailerMode)
+  {
     outputOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
+    if (!outputOk)
+      snprintf(preconditionFailure, elcount(preconditionFailure),
+               "拖车/DOW状态未稳定；%s", gDowTrailerStateFailure);
+  }
   else
+  {
     outputOk = FuncTestVerifySwitchState(kSwitchDow, 1);
-  if (outputOk) outputOk = WaitRlcrRctaWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
-  if (outputOk) outputOk = WaitBothDowWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
-  if (outputOk && trailerMode) outputOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
+    if (!outputOk)
+      snprintf(preconditionFailure, elcount(preconditionFailure),
+               "DOW开关反馈未满足；期望车机开关=%d、左右反馈=%d/%d；"
+               "实际车机开关=%ld、左右反馈=%ld/%ld、左右SysSt=%ld/%ld",
+               DOW_IHU_SWITCH_ON, DOW_FUNC_ON, DOW_FUNC_ON,
+               FuncTestGetDowSwitch(),
+               FuncTestGetLeftDowFeedback(), FuncTestGetRightDowFeedback(),
+               FuncTestGetLeftSysSt(), FuncTestGetRightSysSt());
+  }
+  if (outputOk)
+  {
+    outputOk = WaitRlcrRctaWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
+    if (!outputOk)
+      snprintf(preconditionFailure, elcount(preconditionFailure),
+               "RCTA报警基线未清零；期望RLCR_2_RCTAWarn=0；实际值=%ld",
+               FuncTestGetLeftRctaWarn());
+  }
+  if (outputOk)
+  {
+    outputOk = WaitBothDowWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
+    if (!outputOk)
+      snprintf(preconditionFailure, elcount(preconditionFailure),
+               "DOW报警基线未清零；期望左右DOWWarn=0/0；实际值=%ld/%ld",
+               FuncTestGetLeftDowWarn(), FuncTestGetRightDowWarn());
+  }
+  if (outputOk && trailerMode)
+  {
+    outputOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
+    if (!outputOk)
+      snprintf(preconditionFailure, elcount(preconditionFailure),
+               "回灌前拖车/DOW状态发生变化；%s", gDowTrailerStateFailure);
+  }
   if (trailerMode)
-    FuncTestReportPreconditionCase("拖车模式下左右SysSt=3（正常抑制状态）；左右DOW反馈保持开启；回灌前左右DOW报警值均为0。", outputOk);
+    FuncTestReportPreconditionCase("左右SysSt=3；左右DOW反馈保持开启；回灌前左右DOW报警值均为0；拖车模式下报警受抑制。", outputOk);
   else
     FuncTestReportPreconditionCase("左右DOW反馈均保持开启；回灌前左右DOW报警值均为0；左右雷达系统状态均正常。", outputOk);
   if (outputOk)
@@ -5849,7 +6835,7 @@ void FuncTestRunDowReverseDoorCaseEx(char caseId[], char title[], int trailerMod
   }
   else
   {
-    testStepWarning("2. 跳过DOWL回灌", "DOW或拖车状态、报警基线未满足");
+    testStepWarning("2. 跳过DOWL回灌", preconditionFailure);
   }
   CloseAllDoors();
   SetActualGear(GEAR_D);
@@ -5867,12 +6853,18 @@ void FuncTestRunDowReverseDoorCase(char caseId[], char title[])
 void FuncTestRunRctaReverseNoDoorCase(char caseId[], char title[])
 {
   long outputOk;
+  long previousSuppressVehicleSpeed;
 
   FuncTestSetBilingualCaseTitle(caseId, title);
+  previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
+  @sysvar::UDP::SuppressVehicleSpeed = 1;
   ApplyRctaPrecondition();
-  testStep("1. 前置条件", "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; GW车速=%.1f km/h; CAN车速=%.1f km/h; FLZCU_1::DrvDoorSts=0; FRZCU_1::PassDoorSts=0; FRZCU_1::PassRearDoorSts=0; RZCU_2::DrvRearDoorSts=0.",
+  SetGwSpeedKph(14.0);
+  testStep("1. 前置条件", "点火开启；R档；目标车速=14.0 km/h；四门关闭；拖车模式关闭；当前无横穿目标；实际GW/CAN车速=%.1f/%.1f km/h",
            FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph());
-  outputOk = VerifyRctaPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+  outputOk = FuncTestWaitRctaScenarioInputsStable(GEAR_R, 14.0, 0,
+                                                  DOOR_CLOSED, BSD_PRECOND_WAIT_MS);
+  if (outputOk) outputOk = VerifyRctaPreconditionOutputs(BSD_PRECOND_WAIT_MS);
   if (outputOk)
   {
     outputOk = WaitRlcrRctaWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
@@ -5885,11 +6877,12 @@ void FuncTestRunRctaReverseNoDoorCase(char caseId[], char title[])
   {
     outputOk = WaitBothDowWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
   }
-  FuncTestFinishPreconditionCase("RLCR_1_DOWWarn=0; RRCR_1_DOWWarn=0; RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2; RLCR_2_RCTAWarn=0; RRCR_2_RCTAWarn=0.", outputOk);
+  FuncTestFinishPreconditionCase("FLZCU_28::ActualGear=9; GW::VehicleSpeed=14.0km/h; FLZCU_1::DrvDoorSts=0; FRZCU_1::PassDoorSts=0; FRZCU_1::PassRearDoorSts=0; RZCU_2::DrvRearDoorSts=0; RLCR_1_SysSt=1; RRCR_1_SysSt=1; RLCR_2_BSDLCWONOFFSts=2; RRCR_2_BSDLCWONOFFSts=2; RLCR_2_RCTAWarn=0; RRCR_2_RCTAWarn=0.", outputOk);
+  @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
 }
 
 // 函数作用：持续监测目标信号直到回灌完成或超时。
-long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
+long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode, float expectedSpeedKph)
 {
   long elapsed;
   long pulseReleased;
@@ -5923,10 +6916,23 @@ long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
 
   while (elapsed < BSD_REPLAY_PLAYBACK_MAX_MS)
   {
-    if (trailerMode &&
-        ((FuncTestGetTrailerConnectSts() != 1) ||
-         (FuncTestGetLeftSysSt() != kTrailerSysSt) ||
-         (FuncTestGetRightSysSt() != kTrailerSysSt) ||
+    if (!FuncTestRctaScenarioInputsMatch(GEAR_R, expectedSpeedKph,
+                                         trailerMode ? 1 : 0, DOOR_CLOSED) &&
+        !stateMismatch)
+    {
+      stateMismatch = 1;
+      snprintf(gReplayAlarmInterruptionSignal, elcount(gReplayAlarmInterruptionSignal),
+               "RCTA回灌期间车辆输入偏离：期望点火=2、R档、车速=%.1f km/h、拖车=%d、四门关闭；实际点火=%ld、档位=%ld、GW/CAN车速=%.1f/%.1f km/h、拖车=%ld、四门=%ld/%ld/%ld/%ld，GW::Timestamp=%.6f",
+               expectedSpeedKph, trailerMode ? 1 : 0,
+               FuncTestGetFuelVehPowerMode(), FuncTestGetActualGear(),
+               FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph(),
+               FuncTestGetTrailerConnectSts(),
+               FuncTestGetDriverDoorSts(), FuncTestGetPassengerDoorSts(),
+               FuncTestGetPassengerRearDoorSts(), FuncTestGetDriverRearDoorSts(),
+               FuncTestReadGwTimestamp());
+    }
+    if (((FuncTestGetLeftSysSt() != (trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON)) ||
+         (FuncTestGetRightSysSt() != (trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON)) ||
          (FuncTestGetLeftBsdFeedback() != BSD_FUNC_ON) ||
          (FuncTestGetRightBsdFeedback() != BSD_FUNC_ON) ||
          (FuncTestGetLeftRctaRctbFeedback() != kRctbSwitchWarning) ||
@@ -5935,7 +6941,11 @@ long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
     {
       stateMismatch = 1;
       snprintf(gReplayAlarmInterruptionSignal, elcount(gReplayAlarmInterruptionSignal),
-               "RCTA拖车状态变化：SysSt(L/R)=%d/%d，BSD开关反馈(L/R)=%d/%d，RCTA开关反馈(L/R)=%d/%d",
+               "RCTA回灌雷达状态或开关反馈变化：期望拖车=%d、SysSt(L/R)=%d/%d、BSD反馈=2/2、RCTA反馈=1/1；实际拖车=%ld、SysSt(L/R)=%d/%d、BSD反馈=%d/%d、RCTA反馈=%d/%d",
+               trailerMode ? 1 : 0,
+               trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
+               trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
+               FuncTestGetTrailerConnectSts(),
                FuncTestGetLeftSysSt(), FuncTestGetRightSysSt(),
                FuncTestGetLeftBsdFeedback(), FuncTestGetRightBsdFeedback(),
                FuncTestGetLeftRctaRctbFeedback(), FuncTestGetRightRctaRctbFeedback());
@@ -6007,7 +7017,7 @@ long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
       gReplayPlaybackEnded = 1;
       FuncTestReleaseReplayTrigger(kReplayRCTAL);
       if (trailerMode) return !trailerAlarmSeen && !dowAlarmSeen && !stateMismatch;
-      return rctaMatched && !dowAlarmSeen && !gReplayAlarmInterrupted;
+      return rctaMatched && !dowAlarmSeen && !gReplayAlarmInterrupted && !stateMismatch;
     }
 
     testWaitForTimeout(BSD_POLL_MS);
@@ -6018,10 +7028,58 @@ long FuncTestMonitorRctaReplayWithDowSuppressed(int trailerMode)
   return 0;
 }
 
-// 函数作用：执行指定测试场景的完整自动化流程。
-void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int trailerMode)
+// 函数作用：等待GW车速和CAN车速在目标值附近连续稳定。
+long FuncTestWaitRctaVehicleSpeed(float expectedSpeedKph, long timeoutMs)
+{
+  long elapsed;
+  long holdMs;
+  float gwSpeedKph;
+  float canSpeedKph;
+  float toleranceKph;
+
+  elapsed = 0;
+  holdMs = 0;
+  toleranceKph = 0.1;
+  if ((expectedSpeedKph == 0.9) ||
+      (expectedSpeedKph == 1.0) ||
+      (expectedSpeedKph == 1.1) ||
+      (expectedSpeedKph == 19.9) ||
+      (expectedSpeedKph == 20.0) ||
+      (expectedSpeedKph == 20.1))
+  {
+    toleranceKph = 0.05;
+  }
+  while (elapsed < timeoutMs)
+  {
+    gwSpeedKph = FuncTestGetVehicleSpeedKph();
+    canSpeedKph = FuncTestGetCanVehicleSpeedKph();
+    if ((gwSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+        (gwSpeedKph <= (expectedSpeedKph + toleranceKph)) &&
+        (canSpeedKph >= (expectedSpeedKph - toleranceKph)) &&
+        (canSpeedKph <= (expectedSpeedKph + toleranceKph)))
+    {
+      if (holdMs >= BSD_PRECOND_HOLD_MS)
+      {
+        return 1;
+      }
+      holdMs = holdMs + BSD_POLL_MS;
+    }
+    else
+    {
+      holdMs = 0;
+    }
+    testWaitForTimeout(BSD_POLL_MS);
+    elapsed = elapsed + BSD_POLL_MS;
+  }
+  return 0;
+}
+// 函数作用：执行R档、车门关闭及目标回灌场景，并判定DOW/RCTA报警。
+void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int trailerMode, float targetSpeedKph)
 {
   long outputOk;
+  long previousSuppressVehicleSpeed;
+  long verifyVehicleSpeed;
+  long speedOk;
   long leftDowWarn;
   long rightDowWarn;
   long leftRctaWarn;
@@ -6033,21 +7091,52 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
   char expectedStatus[512];
   char actualStatus[1024];
   char result[2048];
+  char condition[512];
+  char speedResult[512];
 
   FuncTestSetBilingualCaseTitle(caseId, title);
+  if (targetSpeedKph < 0.0) targetSpeedKph = 14.0;
+  verifyVehicleSpeed = 1;
+  previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
+  if (verifyVehicleSpeed)
+  {
+    @sysvar::UDP::SuppressVehicleSpeed = 1;
+  }
   ApplyRctaPrecondition();
+  if (verifyVehicleSpeed) SetGwSpeedKph(targetSpeedKph);
   if (trailerMode) SetTrailerConnectSts(1);
-  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为正常抑制状态；RCTA开关保持开启");
-  testStep("1. 前置条件",
-           "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; "
-           "FLZCU_1::DrvDoorSts=0; FRZCU_1::PassDoorSts=0; "
-            "FRZCU_1::PassRearDoorSts=0; RZCU_2::DrvRearDoorSts=0; "
-            "GW车速=%.1f km/h; CAN车速=%.1f km/h.",
-            FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph());
-  if (trailerMode)
-    outputOk = FuncTestVerifyRctaTrailerFeedback();
+  if (verifyVehicleSpeed)
+  {
+    snprintf(condition, elcount(condition),
+             "点火开启；R档；四门关闭；目标自车车速=%.1f km/h",
+             targetSpeedKph);
+  }
   else
-    outputOk = VerifyRctaPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+  {
+    snprintf(condition, elcount(condition),
+             "FLZCU_9::FuelVehPowerMode=2; FLZCU_28::ActualGear=9; 所有车门关闭");
+  }
+  FuncTestReportConditionWithVehicleSpeed("1. 前置条件", condition);
+  if (trailerMode) testStep("1.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；RCTA开关保持开启");
+  if (verifyVehicleSpeed)
+  {
+    speedOk = FuncTestWaitRctaScenarioInputsStable(GEAR_R, targetSpeedKph, trailerMode ? 1 : 0, DOOR_CLOSED, BSD_PRECOND_WAIT_MS);
+    snprintf(speedResult, elcount(speedResult),
+             "期望结果：GW/CAN车速稳定为%.1f km/h\n实际结果：GW=%.1f km/h；CAN=%.1f km/h",
+             targetSpeedKph, FuncTestGetVehicleSpeedKph(), FuncTestGetCanVehicleSpeedKph());
+    if (speedOk) testStepPass("1.2 自车车速确认", speedResult);
+    else testStepFail("1.2 自车车速确认", speedResult);
+    outputOk = speedOk;
+  }
+  else
+  {
+    outputOk = 1;
+  }
+  if (outputOk)
+  {
+    if (trailerMode) outputOk = FuncTestVerifyRctaTrailerFeedback();
+    else outputOk = VerifyRctaPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+  }
   if (outputOk)
   {
     outputOk = WaitBothDowWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
@@ -6060,13 +7149,14 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
   {
     outputOk = WaitRrcrRctaWarnZero(BSD_ALARM_HOLD_MS, BSD_PRECOND_WAIT_MS);
   }
-  FuncTestReportSignalSnapshot("1.1 前置条件信号快照");
+  if (verifyVehicleSpeed) FuncTestReportSignalSnapshot("1.3 前置条件信号快照");
+  else FuncTestReportSignalSnapshot("1.1 前置条件信号快照");
   if (!outputOk)
   {
     if (trailerMode)
     {
       testStepFail("1. 前置条件确认",
-                   "期望结果：拖车模式下左右SysSt=3（正常抑制状态）、RCTA开关保持开启且报警基线为0\n"
+                   "期望结果：左右SysSt=3、RCTA开关保持开启且报警基线为0\n"
                    "实际结果：前置条件未满足，未开始RCTAL回灌");
     }
     else
@@ -6076,13 +7166,18 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
                    "实际结果：前置条件未全部满足，未开始RCTAL回灌");
     }
     SetTrailerConnectSts(0);
+    if (verifyVehicleSpeed)
+    {
+      SetGwSpeedKph(0.0);
+      @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
+    }
     StopToLogging();
     return;
   }
   if (trailerMode)
   {
     testStepPass("1. 前置条件确认",
-                 "期望结果：拖车模式下左右SysSt=3（正常抑制状态）、RCTA开关保持开启且报警基线为0\n"
+                 "期望结果：左右SysSt=3、RCTA开关保持开启且报警基线为0\n"
                  "实际结果：前置状态和报警基线已确认，允许开始RCTAL回灌");
   }
   else
@@ -6095,7 +7190,7 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
   testStep("2. RCTAL回灌触发", "@sysvar::UDP::UdpSendRCTAL=1.");
   FuncTestStartReplay(kReplayRCTAL);
   FuncTestReportSignalSnapshot("2.1 RCTAL回灌开始信号快照");
-  outputOk = FuncTestMonitorRctaReplayWithDowSuppressed(trailerMode);
+  outputOk = FuncTestMonitorRctaReplayWithDowSuppressed(trailerMode, targetSpeedKph);
   leftDowWarn = FuncTestGetLeftDowWarn();
   rightDowWarn = FuncTestGetRightDowWarn();
   leftRctaWarn = FuncTestGetLeftRctaWarn();
@@ -6107,7 +7202,7 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
   if (trailerMode)
   {
     snprintf(expectedStatus, elcount(expectedStatus),
-             "拖车模式下左右SysSt=3（正常抑制状态）；左右DOWWarn=0（无报警）、左右RCTAWarn=0（无报警）；相关开关反馈保持开启");
+             "左右SysSt=3；左右DOWWarn=0（无报警）、左右RCTAWarn=0（无报警）；相关开关反馈保持开启，拖车模式下报警受抑制");
   }
   else
   {
@@ -6160,6 +7255,11 @@ void FuncTestRunRctaReverseNoDoorTargetCaseEx(char caseId[], char title[], int t
   StopReplay();
   SetTrailerConnectSts(0);
   CloseAllDoors();
+  if (verifyVehicleSpeed)
+  {
+    SetGwSpeedKph(0.0);
+    @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
+  }
   StopToLogging();
 }
 
@@ -6253,7 +7353,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
   gDowTrailerStateFailure[0] = 0;
   if (trailerMode)
   {
-    testStep("2. 拖车模式前置确认", "拖车模式已激活；左右SysSt=3为正常抑制状态；DOW开关及左右反馈均开启；左右DOWWarn=0");
+    testStep("2. 拖车模式前置确认", "拖车模式已激活；左右SysSt=3（系统故障）；DOW开关及左右反馈均开启；左右DOWWarn=0");
     baselineOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
     if (baselineOk)
     {
@@ -6262,7 +7362,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     if (!baselineOk)
     {
       testStepFail("2. 拖车模式前置确认",
-                   "期望结果：拖车模式已激活，左右SysSt=3（正常抑制状态），DOW开关和反馈开启且DOWWarn=0\n"
+                   "期望结果：左右SysSt=3，DOW开关和反馈开启且DOWWarn=0\n"
                    "实际结果：%s；DOWWarn(L/R)=%ld/%ld",
                    gDowTrailerStateFailure,
                    FuncTestGetLeftDowWarn(),
@@ -6274,7 +7374,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     }
     gDowTrailerStateFailure[0] = 0;
     testStepPass("2. 拖车模式前置确认",
-                 "期望结果：拖车模式已激活，左右SysSt=3（正常抑制状态），DOW开关和反馈开启且DOWWarn=0\n"
+                 "期望结果：左右SysSt=3，DOW开关和反馈开启且DOWWarn=0\n"
                  "实际结果：拖车模式、开关反馈、雷达状态及无报警基线均已确认");
   }
 
@@ -6296,7 +7396,7 @@ void FuncTestExecuteDowlReplayCheckEx(long expectedAlarmLevel, int trailerMode)
     if (trailerMode)
     {
       snprintf(expectation, elcount(expectation),
-               "拖车模式下回灌期间左右DOW报警值始终为0；左右SysSt=3（正常抑制状态），DOW开关及左右反馈保持开启");
+               "回灌期间左右DOW报警值始终为0；左右SysSt=3，DOW开关及左右反馈保持开启");
     }
     else
     {
@@ -6642,7 +7742,7 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
   if (trailerMode)
   {
     SetTrailerConnectSts(1);
-  testStep("2.2 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为正常抑制状态；DOW开关和反馈保持开启。");
+  testStep("2.2 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；DOW开关和反馈保持开启。");
   }
   scenarioOk = FuncTestVerifyDowScenarioPrecondition(switchValue,
                                                       dowSwitchOn,
@@ -6653,7 +7753,7 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
                                                       driverDoorSts,
                                                       DOOR_LOCK,
                                                       1,
-                                                      trailerMode ? kTrailerSysSt : BSD_SYS_ST_ON);
+                                                      trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON);
   if (scenarioOk && trailerMode)
   {
     scenarioOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
@@ -6678,8 +7778,8 @@ void FuncTestRunDowDowlConditionCaseEx(char caseId[], char title[],
              keySts, DISARMING_SUCCESS, gear, speedKph,
              driverDoorSts, DOOR_LOCK, switchValue,
              dowFeedbackExpected,
-             trailerMode ? kTrailerSysSt : BSD_SYS_ST_ON,
-             trailerMode ? kTrailerSysSt : BSD_SYS_ST_ON,
+             trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
+             trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON,
              trailerMode ? 1 : 0,
              FuncTestGetFuelVehPowerMode(), FuncTestGetArmingStatus(),
              FuncTestGetActualGear(), FuncTestGetVehicleSpeedKph(),
@@ -6788,7 +7888,7 @@ void FuncTestRunDowArmingCaseEx(char caseId[], char title[],
   if (trailerMode)
   {
     SetTrailerConnectSts(1);
-    testStep("0.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3为正常抑制状态；DOW开关及反馈保持开启");
+    testStep("0.1 拖车模式", "TCM_1::TCM_1_TrailerSts=1；左右SysSt=3（系统故障）；DOW开关及反馈保持开启");
   }
   snprintf(precondition, elcount(precondition),
            "FuelVehPowerMode=2; 期望车速=0.0 km/h; ArmingSts=%d; DOWSettingSt=%s; 实际GW车速=%.1f km/h; 实际CAN车速=%.1f km/h",
@@ -6805,7 +7905,7 @@ void FuncTestRunDowArmingCaseEx(char caseId[], char title[],
                                                           DOOR_CLOSED,
                                                           DOOR_LOCK,
                                                           1,
-                                                          trailerMode ? kTrailerSysSt : BSD_SYS_ST_ON);
+                                                          trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON);
   if (preconditionOk && trailerMode)
   {
     preconditionOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
@@ -6843,7 +7943,7 @@ void FuncTestRunDowArmingCaseEx(char caseId[], char title[],
                                                           DOOR_CLOSED,
                                                           DOOR_LOCK,
                                                           0,
-                                                          trailerMode ? kTrailerSysSt : BSD_SYS_ST_ON);
+                                                          trailerMode ? kBsdSysStFault : BSD_SYS_ST_ON);
   if (preconditionOk && trailerMode)
   {
     preconditionOk = FuncTestWaitDowTrailerState(BSD_PRECOND_WAIT_MS);
@@ -6992,17 +8092,13 @@ void FuncTestRunManualCase(char caseId[], char title[])
 // BSD系统状态值转为报告可读文字
 // ============================================================================
 // 函数作用：将输入信号或状态数值转换为报告中的可读文字。
-void FuncTestFormatBsdSystemState(int value, int trailerSts, char text[])
+void FuncTestFormatBsdSystemState(int value, char text[])
 {
   if (value == BSD_SYS_ST_ON)
   {
     snprintf(text, 64, "系统正常(%d)", value);
   }
-  else if ((value == kTrailerSysSt) && (trailerSts == 1))
-  {
-    snprintf(text, 64, "拖车模式正常(功能受抑制)(%d)", value);
-  }
-  else if (value == kTrailerSysSt)
+  else if (value == kBsdSysStFault)
   {
     snprintf(text, 64, "系统故障(%d)", value);
   }
@@ -7050,8 +8146,8 @@ void FuncTestBuildBsdSelfCheckStatus(char status[])
   leftBsdFeedbackSt = FuncTestGetLeftBsdFeedback();
   rightBsdFeedbackSt = FuncTestGetRightBsdFeedback();
   trailerSts = FuncTestGetTrailerConnectSts();
-  FuncTestFormatBsdSystemState(leftSysSt, trailerSts, leftSysText);
-  FuncTestFormatBsdSystemState(rightSysSt, trailerSts, rightSysText);
+  FuncTestFormatBsdSystemState(leftSysSt, leftSysText);
+  FuncTestFormatBsdSystemState(rightSysSt, rightSysText);
   FuncTestFormatBsdFeedbackState(leftBsdFeedbackSt, leftBsdFeedbackText);
   FuncTestFormatBsdFeedbackState(rightBsdFeedbackSt, rightBsdFeedbackText);
 
@@ -7121,16 +8217,23 @@ testcase FuncTest_Session_Start()
 testcase BSD_01010001()
 {
   long outputOk;
+  long speedOk;
+  long previousSuppressVehicleSpeed;
   char preconditionStatus[512];
   char selfCheckStatus[768];
   char result[1536];
 
   FuncTestSetBilingualCaseTitle("BSD_01010001", "系统自检合格(BSD_01010001)");
 
+  previousSuppressVehicleSpeed = @sysvar::UDP::SuppressVehicleSpeed;
+  @sysvar::UDP::SuppressVehicleSpeed = 1;
   ApplyBsdPrecondition();
+  SetGwSpeedKph(0.0);
+
   FuncTestBuildReplayPreconditionStatus(kReplayBsdAny, preconditionStatus);
   write("[PRECONDITION] %s", preconditionStatus);
   testStep("1. 前置条件", preconditionStatus);
+  speedOk = FuncTestVerifyAndReportVehicleSpeedZero();
   FuncTestReportSignalSnapshot("1.1 前置条件信号快照");
 
   /*
@@ -7151,6 +8254,7 @@ testcase BSD_01010001()
 
   testStep("2. 雷达系统状态", "等待RLCR_1_SysSt=1、RRCR_1_SysSt=1，确认RLCR_2_BSDLCWONOFFSts=2、RRCR_2_BSDLCWONOFFSts=2");
   outputOk = VerifyBsdPreconditionOutputs(BSD_PRECOND_WAIT_MS);
+  if (!speedOk) outputOk = 0;
   FuncTestBuildBsdSelfCheckStatus(selfCheckStatus);
   write("[SELF-CHECK] %s", selfCheckStatus);
   FuncTestReportSignalSnapshot("2.1 自检信号快照");
@@ -7163,6 +8267,7 @@ testcase BSD_01010001()
     testStepFail("系统自检结果", result);
     //FuncTestRestoreEnvironment();
     StopToLogging();
+    @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
     return;
   }
 
@@ -7173,6 +8278,7 @@ testcase BSD_01010001()
   testStepPass("系统自检结果", result);
   //FuncTestRestoreEnvironment();
   StopToLogging();
+  @sysvar::UDP::SuppressVehicleSpeed = previousSuppressVehicleSpeed;
 }
 
 // 用例逻辑：标识当前仍需人工执行的功能用例。
@@ -7183,17 +8289,17 @@ testcase BSD_01010001()
 //  FuncTestRunManualCase("BSD_01010002", "系统自检失败(BSD_01010002，待自动化)");
 //}
 
-// 用例逻辑：验证拖车连接和解除时的雷达系统状态。
-// 执行步骤：设置拖车状态，等待左右雷达系统状态切换正常。
-// 关键判定：检查拖车状态下的期望反馈，解除拖车并确认系统回到正常基线。
+// 用例逻辑：验证拖车模式下SysSt=3、功能开关保持开启，解除后系统状态恢复。
+// 执行步骤：拖车模式开启时确认左右SysSt=3；关闭后确认左右SysSt=1。
+// 关键判定：拖车只抑制功能报警，不改变功能开关状态；关闭后系统恢复正常基线。
 testcase BSD_01010005()
 {
   FuncTestRunTrailerModeCase("BSD_01010005", "拖车模式激活(BSD_01010005)", 1);
 }
 
-// 用例逻辑：验证拖车连接和解除时的雷达系统状态。
-// 执行步骤：设置拖车状态，等待左右雷达系统状态切换正常。
-// 关键判定：检查拖车状态下的期望反馈，解除拖车并确认系统回到正常基线。
+// 用例逻辑：验证拖车模式下SysSt=3、功能开关保持开启，解除后系统状态恢复。
+// 执行步骤：拖车模式开启时确认左右SysSt=3；关闭后确认左右SysSt=1。
+// 关键判定：拖车只抑制功能报警，不改变功能开关状态；关闭后系统恢复正常基线。
 testcase BSD_01010006()
 {
   FuncTestRunTrailerModeCase("BSD_01010006", "拖车模式关闭(BSD_01010006)", 0);
@@ -7365,8 +8471,8 @@ testcase BSD_01030001_06()
 testcase BSD_01030001_07()
 {
   FuncTestRunDowDowlConditionCase("BSD_01030001_07",
-                                  "IGN ON,R档,DOW不工作",
-                                  1, KEY_ON, GEAR_R, 0.0, DOOR_CLOSED, 0, 0, 0);
+                                  "IGN ON，R档，DOW触发一级报警",
+                                  1, KEY_ON, GEAR_R, 0.0, DOOR_CLOSED, DOW_WARN_LEVEL_1, 0, 0);
 }
 
 // 用例逻辑：验证指定点火、档位、车速和车门条件下DOW功能。
@@ -7479,16 +8585,16 @@ testcase BSD_01030006()
 testcase BSD_01030007_01()
 {
   FuncTestRunRctaReverseNoDoorCase("BSD_01030007_01",
-                                   "车辆R档,所有车门未开启,DOW不激活,RCTA激活");
+                                   "车辆R档、车速14km/h、四门关闭，无目标时RCTA不报警");
 }
 
 // 用例逻辑：验证有横穿目标时DOW不报警、RCTA正常报警。
-// 执行步骤：建立R档、车门关闭和RCTA开启前置，触发目标回灌。
+// 执行步骤：建立R档、14 km/h车速、车门关闭和RCTA开启前置，触发目标回灌。
 // 关键判定：持续读取DOW和RCTA真实信号，失败时输出具体不满足的信号。
 testcase BSD_01030007_02()
 {
   FuncTestRunRctaReverseNoDoorTargetCase("BSD_01030007_02",
-                                         "车辆R档，所有车门未开启,有目标时DOW不报警,RCTA正常报警");
+                                         "车辆R档，所有车门未开启,有目标时DOW不报警,RCTA正常报警", 14.0);
 }
 
 // 用例逻辑：验证指定点火、档位、车速和车门条件下DOW功能。
@@ -7553,7 +8659,7 @@ testcase BSD_01030011_02()
 testcase BSD_01030011_03()
 {
   FuncTestRunRctaFunctionStateCase("BSD_01030011_03",
-                                   "挂入R档,车速=15km/h,RCTA功能待机",
+                                   "R档、车速25km/h（高于20km/h上限），RCTA不报警",
                                    kRctaFunctionHighSpeed);
 }
 
@@ -7563,7 +8669,7 @@ testcase BSD_01030011_03()
 testcase BSD_01030011_04()
 {
   FuncTestRunRctaFunctionStateCase("BSD_01030011_04",
-                                   "开启拖车模式,RCTA功能待机",
+                                   "R档、车速14km/h，开启拖车模式，RCTA不报警",
                                    kRctaFunctionTrailer);
 }
 
@@ -7573,8 +8679,53 @@ testcase BSD_01030011_04()
 testcase BSD_01030011_05()
 {
   FuncTestRunRctaFunctionStateCase("BSD_01030011_05",
-                                   "退出R档，RCTA功能待机",
+                                   "车速14km/h，退出R档，RCTA不报警",
                                    kRctaFunctionLeaveReverse);
+}
+
+// 用例逻辑：验证RCTA工作车速范围的边界值及相邻值。
+// 执行步骤：R档、四门关闭、拖车模式关闭，分别设置0.9、1.0、1.1、19.9、20.0、20.1 km/h并触发RCTAL。
+// 关键判定：1.0、1.1、19.9、20.0 km/h要求RCTA报警；0.9和20.1 km/h要求RCTA不报警。
+testcase BSD_01030011_06()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_06",
+                                   "R档，0.9km/h（低于RCTA车速下限），RCTA不报警",
+                                   kRctaFunctionSpeedBelowMin);
+}
+
+testcase BSD_01030011_07()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_07",
+                                   "R档，1km/h（RCTA车速下限），RCTA报警",
+                                   kRctaFunctionSpeedMin);
+}
+
+testcase BSD_01030011_08()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_08",
+                                   "R档，1.1km/h（RCTA车速下限内侧），RCTA报警",
+                                   kRctaFunctionSpeedMinInside);
+}
+
+testcase BSD_01030011_09()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_09",
+                                   "R档，19.9km/h（RCTA车速上限内侧），RCTA报警",
+                                   kRctaFunctionSpeedMaxInside);
+}
+
+testcase BSD_01030011_10()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_10",
+                                   "R档，20km/h（RCTA车速上限），RCTA报警",
+                                   kRctaFunctionSpeedMax);
+}
+
+testcase BSD_01030011_11()
+{
+  FuncTestRunRctaFunctionStateCase("BSD_01030011_11",
+                                   "R档，20.1km/h（高于RCTA车速上限），RCTA不报警",
+                                   kRctaFunctionSpeedAboveMax);
 }
 
 // 用例逻辑：验证车速、车门、拖车和轮速方向条件下RCTB反馈。
@@ -7583,7 +8734,7 @@ testcase BSD_01030011_05()
 testcase BSD_01030012_01()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_01",
-                                   "挂入R档,0<车速≤15km/h,RCTB功能激活",
+                                   "R档，车速10km/h（处于1至20km/h有效范围内），满足条件时RCTB报警并制动",
                                    kRctbFunctionActive);
 }
 
@@ -7593,7 +8744,7 @@ testcase BSD_01030012_01()
 testcase BSD_01030012_02()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_02",
-                                   "挂入R档,车速=15km/h,RCTB功能待机、不激活",
+                                   "R档，车速20.0625km/h，高于上限一个信号步长，RCTB不报警",
                                    kRctbFunctionHighSpeed);
 }
 
@@ -7603,7 +8754,7 @@ testcase BSD_01030012_02()
 testcase BSD_01030012_03()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_03",
-                                   "挂入R档,0<车速≤15km/h,有车门开启,RCTB功能待机、不激活",
+                                   "R档，车速5km/h（处于1至20km/h有效范围内），主驾门开启，RCTB不报警",
                                    kRctbFunctionDoorOpen);
 }
 
@@ -7613,7 +8764,7 @@ testcase BSD_01030012_03()
 testcase BSD_01030012_04()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_04",
-                                   "挂入R档,0<车速≤15km/h,轮速方向不满足,RCTB功能待机、不激活",
+                                   "R档，车速5km/h（处于1至20km/h有效范围内），轮速方向不满足，RCTB待机、不激活",
                                    kRctbFunctionWheelDirectionInvalid);
 }
 
@@ -7623,7 +8774,7 @@ testcase BSD_01030012_04()
 testcase BSD_01030012_05()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_05",
-                                   "开启拖车模式，RCTB功能待机、不激活",
+                                   "R档、车速10km/h，开启拖车模式，RCTB功能待机、不激活",
                                    kRctbFunctionTrailer);
 }
 
@@ -7633,8 +8784,139 @@ testcase BSD_01030012_05()
 testcase BSD_01030012_06()
 {
   FuncTestRunRctbFunctionStateCase("BSD_01030012_06",
-                                   "退出R档,RCTB功能待机、不激活",
+                                   "车速10km/h，退出R档，RCTB功能待机、不激活",
                                    kRctbFunctionLeaveReverse);
+}
+
+// ONEBOX车速分辨率为0.0625km/h，验证车速触发范围[1,20]km/h的边界及最近可表示值。
+// 判定：0.9375和20.0625km/h不报警；1.0、1.0625、19.9375、20.0km/h报警并制动。
+testcase BSD_01030012_07()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_07",
+                                   "R档，车速0.9375km/h，低于下限一个信号步长，RCTB不报警",
+                                   kRctbFunctionSpeedBelowMin);
+}
+
+testcase BSD_01030012_08()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_08",
+                                   "R档，车速1.0km/h，达到下限，RCTB报警并制动",
+                                   kRctbFunctionSpeedMin);
+}
+
+testcase BSD_01030012_09()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_09",
+                                   "R档，车速1.0625km/h，处于下限内侧一个信号步长，RCTB报警并制动",
+                                   kRctbFunctionSpeedMinInside);
+}
+
+testcase BSD_01030012_10()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_10",
+                                   "R档，车速19.9375km/h，处于上限内侧一个信号步长，RCTB报警并制动",
+                                   kRctbFunctionSpeedMaxInside);
+}
+
+testcase BSD_01030012_11()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_11",
+                                   "R档，车速20.0km/h，达到上限，RCTB报警并制动",
+                                   kRctbFunctionSpeedMax);
+}
+
+// 数据库中油门踏板信号单位为百分比、分辨率为0.1%，因此按84.9/85.0/85.1%测阈值。
+testcase BSD_01030012_12()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_12",
+                                   "油门踏板84.9%，低于85%阈值，RCTB报警并制动",
+                                   kRctbFunctionGasPedalBelow);
+}
+
+testcase BSD_01030012_13()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_13",
+                                   "油门踏板85.0%，达到阈值，RCTB不报警",
+                                   kRctbFunctionGasPedalAt);
+}
+
+testcase BSD_01030012_14()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_14",
+                                   "油门踏板85.1%，高于阈值，RCTB不报警",
+                                   kRctbFunctionGasPedalAbove);
+}
+
+// 正负方向盘角均按绝对值阈值验证；角度信号分辨率为0.0625度。
+testcase BSD_01030012_15()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_15",
+                                   "方向盘角+269.9375度，低于阈值一个信号步长，RCTB报警并制动",
+                                   kRctbFunctionSteeringPosBelow);
+}
+
+testcase BSD_01030012_16()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_16",
+                                   "方向盘角+270度，达到阈值，RCTB不报警",
+                                   kRctbFunctionSteeringPosAt);
+}
+
+testcase BSD_01030012_17()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_17",
+                                   "方向盘角+270.0625度，高于阈值一个信号步长，RCTB不报警",
+                                   kRctbFunctionSteeringPosAbove);
+}
+
+testcase BSD_01030012_18()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_18",
+                                   "方向盘角-269.9375度，绝对值低于阈值一个信号步长，RCTB报警并制动",
+                                   kRctbFunctionSteeringNegBelow);
+}
+
+testcase BSD_01030012_19()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_19",
+                                   "方向盘角-270度，绝对值达到阈值，RCTB不报警",
+                                   kRctbFunctionSteeringNegAt);
+}
+
+testcase BSD_01030012_20()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_20",
+                                   "方向盘角-270.0625度，绝对值高于阈值一个信号步长，RCTB不报警",
+                                   kRctbFunctionSteeringNegAbove);
+}
+
+// 逐个验证四门和前机盖开启时RCTB功能受抑制。
+testcase BSD_01030012_21()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_21",
+                                   "副驾门开启，RCTB不报警",
+                                   kRctbFunctionPassengerDoorOpen);
+}
+
+testcase BSD_01030012_22()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_22",
+                                   "副驾侧后门开启，RCTB不报警",
+                                   kRctbFunctionPassengerRearDoorOpen);
+}
+
+testcase BSD_01030012_23()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_23",
+                                   "主驾侧后门开启，RCTB不报警",
+                                   kRctbFunctionDriverRearDoorOpen);
+}
+
+testcase BSD_01030012_24()
+{
+  FuncTestRunRctbFunctionStateCase("BSD_01030012_24",
+                                   "前机盖开启，RCTB不报警",
+                                   kRctbFunctionHoodOpen);
 }
 
 // 用例逻辑：验证不同车辆条件下BSD/LCA功能状态。
@@ -7787,10 +9069,17 @@ testcase BSD_01030013_11()
 // 用例逻辑：验证车速、档位、拖车、转向灯和双闪条件下RCW反馈。
 // 执行步骤：设置RCW开关和车身输入，按场景触发RCWL或RCWR回灌。
 // 关键判定：持续读取真实RCW报警信号，结束后关闭转向灯、双闪和回灌。
+testcase BSD_01030013_12()
+{
+  FuncTestRunBsdLcaFunctionStateCase("BSD_01030013_12",
+                                     "车速升至250km/h，BSD一级报警（BSD_01030013_12）",
+                                     kBsdLcaFunctionSpeed250);
+}
+
 testcase BSD_01030014_01()
 {
   FuncTestRunRcwFunctionStateCase("BSD_01030014_01",
-                                  "挂入R档,RCW待机",
+                                  "R档，车速15.0000km/h，拖车模式关闭，RCW不报警（档位逆向）",
                                   kRcwFunctionReverseGear);
 }
 
@@ -7800,7 +9089,7 @@ testcase BSD_01030014_01()
 testcase BSD_01030014_02()
 {
   FuncTestRunRcwFunctionStateCase("BSD_01030014_02",
-                                  "开启拖车模式，RCW不激活",
+                                  "D档，车速15.0000km/h，拖车模式开启，RCW不报警（拖车逆向）",
                                   kRcwFunctionTrailer);
 }
 
@@ -7820,8 +9109,8 @@ testcase BSD_01030014_03()
 testcase BSD_01030014_04()
 {
   FuncTestRunRcwFunctionStateCase("BSD_01030014_04",
-                                  "车速由0增加至5km/h,RCW不激活",
-                                  kRcwFunctionSpeed5);
+                                  "D档，车速14.9375km/h，低于触发阈值一个信号步长，RCW不报警",
+                                  kRcwFunctionSpeedBelow15);
 }
 
 // 用例逻辑：验证车速、档位、拖车、转向灯和双闪条件下RCW反馈。
@@ -7830,7 +9119,7 @@ testcase BSD_01030014_04()
 testcase BSD_01030014_05()
 {
   FuncTestRunRcwFunctionStateCase("BSD_01030014_05",
-                                  "车速增加至15km/h,RCW功能激活",
+                                  "D档，车速15.0000km/h，达到触发阈值，RCW报警（C2）",
                                   kRcwFunctionSpeed15);
 }
 
@@ -7847,8 +9136,12 @@ testcase BSD_01030014_06()
 // 用例逻辑：验证车速、档位、拖车、转向灯和双闪条件下RCW反馈。
 // 执行步骤：设置RCW开关和车身输入，按场景触发RCWL或RCWR回灌。
 // 关键判定：持续读取真实RCW报警信号，结束后关闭转向灯、双闪和回灌。
-// 当前DBC未提供可写入的真实双闪灯输入，因此不注册为可执行测试用例。
-// 保留FuncTestRunRcwFunctionStateCase中的阻断逻辑，待真实输入可用后再恢复该入口。
+testcase BSD_01030014_07()
+{
+  FuncTestRunRcwFunctionStateCase("BSD_01030014_07",
+                                  "车速升至15km/h，左右转向灯同时闪烁，RCW激活，C2报警",
+                                  kRcwFunctionHazardLight);
+}
 
 // 用例逻辑：验证车速、档位、拖车、转向灯和双闪条件下RCW反馈。
 // 执行步骤：设置RCW开关和车身输入，按场景触发RCWL或RCWR回灌。
@@ -7870,6 +9163,16 @@ testcase BSD_01030014_10()
                                   kRcwFunctionSpeedDown0);
 }
 
+// 用例逻辑：验证RCW车速触发阈值上方一个信号步长时正常报警。
+// 执行步骤：保持点火ON、D档、拖车模式关闭，将车速稳定在15.0625 km/h后触发RCWL。
+// 关键判定：确认RCW输入稳定，并持续检查C2报警。
+testcase BSD_01030014_11()
+{
+  FuncTestRunRcwFunctionStateCase("BSD_01030014_11",
+                                  "D档，车速15.0625km/h，高于触发阈值一个信号步长，RCW报警（C2）",
+                                  kRcwFunctionSpeedAbove15);
+}
+
 // 用例逻辑：验证指定功能回灌和真实报警信号的对应关系。
 // 执行步骤：按回灌类型设置车身输入和开关，触发UDP入口并等待时间戳结束。
 // 关键判定：持续比对真实报警信号，报告期望与实际值，随后恢复车门、车速等环境。
@@ -7877,7 +9180,6 @@ testcase BSD_02010001()
 {
   FuncTestRunReplayCase("BSD_02010001", "左侧盲区检测回灌(BSDL)", "左侧盲区检测回灌(BSDL)", kReplayBSDL);
 }
-
 // 用例逻辑：验证指定功能回灌和真实报警信号的对应关系。
 // 执行步骤：按回灌类型设置车身输入和开关，触发UDP入口并等待时间戳结束。
 // 关键判定：持续比对真实报警信号，报告期望与实际值，随后恢复车门、车速等环境。
@@ -7947,7 +9249,7 @@ testcase BSD_02030003()
 // 关键判定：持续比对真实报警信号，报告期望与实际值，随后恢复车门、车速等环境。
 testcase BSD_02040001()
 {
-  FuncTestRunReplayCase("BSD_02040001", "后方横向来车制动回灌(统一RCTBR入口)", "后方横向来车制动回灌(统一RCTBR入口)", kReplayRCTBL);
+  FuncTestRunReplayCase("BSD_02040001", "后方横向来车制动回灌（RCTAL触发，判定左侧RCTB输出）", "RCTAL触发，判定左侧RCTB输出", kReplayRCTBL);
 }
 
 // 用例逻辑：验证指定功能回灌和真实报警信号的对应关系。
@@ -7955,7 +9257,7 @@ testcase BSD_02040001()
 // 关键判定：持续比对真实报警信号，报告期望与实际值，随后恢复车门、车速等环境。
 testcase BSD_02040002()
 {
-  FuncTestRunReplayCase("BSD_02040002", "右侧后方横向来车制动回灌(RCTBR)", "右侧后方横向来车制动回灌(RCTBR)", kReplayRCTBR);
+  FuncTestRunReplayCase("BSD_02040002", "后方横向来车制动回灌（原RCTBR用例，现判定左侧RCTB输出）", "RCTAL触发，判定左侧RCTB输出", kReplayRCTBR);
 }
 
 // 主驾门Ajar(1)触发DOWL回灌，回灌期间期望RLCR_1_DOWWarn=2。
@@ -8458,7 +9760,7 @@ testcase BSD_01030008_T()
 // Trailer-mode suppression variants for positive alarm scenarios.
 testcase BSD_01030007_02_T()
 {
-  FuncTestRunRctaReverseNoDoorTargetCaseEx("BSD_01030007_02_T", "拖车模式，有目标时RCTA不报警", 1);
+  FuncTestRunRctaReverseNoDoorTargetCaseEx("BSD_01030007_02_T", "拖车模式，R档、车速14km/h，有目标时RCTA不报警", 1, 14.0);
 }
 
 testcase BSD_01030011_01_T()

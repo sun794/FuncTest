@@ -4,12 +4,6 @@ includes
   
 }
 
-variables
-{
-  char GetReportFilePath[256];
-  char ReportPathTemp[256];
-}
-
 // 函数作用：打开当前测试会话生成的HTML报告。
 // 前置条件：FlashPannel::ReportPath已经由报告模块写入报告路径。
 // 执行方式：读取报告路径，转换为绝对路径，通过系统命令异步打开HTML文件。
